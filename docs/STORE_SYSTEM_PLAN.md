@@ -42,60 +42,84 @@ worth being upfront about before committing to a deadline:
 None of these are hard, but each needs a small design decision (below)
 before it's "just code."
 
-## Proposed new resources & decisions
+## Decided — final resource rules
 
-### 1. Gas — `world.gasPct` (0–100)
-- Drains a small, slow amount per travel/footstep segment (tune so a
-  full day's route needs roughly 1 refuel, not more — this should be
-  a mild rhythm beat, not a punishing meter).
-- Refuel at the Gas Station: pay per percent (or a flat "fill up"
-  price), advances time briefly, sets back to 100.
-- **Recommendation:** make it a soft, visible gauge with no hard
-  failure state at first (running low just shows a warning); whether
-  it should ever hard-block travel at 0% is worth deciding once it's
-  in and feels tuned, rather than locking that in up front.
+### 1. Dog treats — `world.treatSupply` (count) — **DECIDED**
+- Store supply is unlimited (pure money sink, buy as many as you want
+  and can afford).
+- Player carries a personal `treatSupply` count, decremented by 1
+  every `giveDogTreat()`.
+- **If `treatSupply` is 0, `giveDogTreat()` is blocked entirely** — an
+  active (non-calmed) dog simply cannot be calmed down until
+  restocked. Combined with the FOLLOW/pesky personality work from this
+  session, running dry on treats is a real, felt consequence, not just
+  a slower day.
 
-### 2. Bags — `world.bagSupply` (count)
-- Buy in packs at the Store (e.g. a pack = enough for a few yards).
-- **Open question — please pick one:**
-  - **(a) Soft cap (recommended):** finishing a yard consumes bags
-    from `bagSupply` same as today's math; if you don't have enough,
-    the excess simply can't be carried out this trip (you keep
-    whatever you *can* bag, same as a real-life "ran out of bags on
-    the truck" moment) — never blocks finishing the yard outright.
-  - **(b) Hard gate:** can't finish a yard with carry-out waste at all
-    until restocked. Simpler to reason about, but can strand the
-    player mid-route.
-  - (a) keeps the existing player-controlled-completion feel intact;
-    (b) is a bigger behavior change to `finishYard()`.
+### 2. Gas — `world.gasPct` (0–100) — **DECIDED**
+- Drains a small, slow amount per travel/footstep segment (tuned so a
+  full day's route needs roughly 1 refuel).
+- **Reaching the Gas Station never requires gas** — it's always a
+  reachable destination regardless of current `gasPct` (you can always
+  "limp in on fumes"), so a low tank can never strand the player away
+  from the one place that fixes it.
+- At 0%, travel to anywhere *other than* the Gas Station is blocked
+  with a clear notice ("You're out of gas — head to the station!").
+- **The edge case — 0% gas *and* not enough cash for even the
+  smallest refuel:** this is the one state that must never be a true
+  dead end. Resolution: attempting to refuel while unable to afford
+  even the minimum purchase triggers an automatic, forced end-of-day —
+  the truck is "parked at the Office" (a little self-deprecating
+  flavor line, e.g. "You hoof it back to the Office, tail between your
+  legs — today's done.") and the day rolls over normally, exactly like
+  choosing to end the day early today. No debt, no soft-lock, no
+  punishing failure state — just an early day-end.
 
-### 3. Dog treats — `world.treatSupply` (count)
-- Buy packs at the Store.
-- **Recommendation:** make `giveDogTreat()` require `treatSupply > 0`
-  and consume one per use, instead of being free/unlimited as today.
-  This plugs directly into the dog-personality/tension work from this
-  session — "keep treats stocked" becomes a real part of the loop
-  instead of a free panic button. (If you'd rather keep treats
-  free/unlimited and have *purchasable* treats be a separate, better
-  variant — e.g. calms faster or lasts longer — that's also doable,
-  just a different, slightly bigger scope.)
+### 3. Food & drink (snacks/coffee/soda/water) — **DECIDED**
+- A single `world.dailySpotBuffActive` boolean, reset at the start of
+  each day.
+- Buying *any* food/drink item sets it to `true` for the rest of the
+  day — buying a second or third item that same day does **not**
+  stack further (one buff max per day, so there's no incentive to
+  binge-buy).
+- Effect: a flat bonus added to the pile-spotting roll in
+  `detectAtPosition()` (today's `chance` calculation from
+  `terrainVisibility`/`distanceFactor`), clamped to the existing
+  `maxRollChance` ceiling. This is a small, surgical change to one
+  function — genuinely low-hanging fruit, no new subsystem needed.
+- No stacking, no separate buffs per item type for v1 — "had a snack
+  today" is the whole model. Keeps balancing to a single number.
 
-### 4. Gloves — `world.gloveSupply` (count, minor)
-- Buy a box at the Store; each finished yard uses one (or each day
-  uses one box — simpler).
-- **Recommendation:** make this low-stakes flavor with a *soft* effect
-  at most (e.g. a small satisfaction dip if you finish bare-handed) —
-  not a hard gate. It's realistic detail, not meant to be a punishing
-  system.
+### 4. Bags — `world.bagSupply` (count) — **DECIDED (simplified)**
+- Buy in packs at the Store.
+- **Entering a yard requires `bagSupply > 0`.** At 0, the player
+  simply cannot start a new visit (route screen shows yards as
+  unavailable with a "No bags in stock — restock at the Store" notice)
+  — this is the whole fix for the "accidentally strand yourself
+  mid-yard with no way to carry waste out" problem, and it's enforced
+  at the one single point where it matters (yard entry), nothing else
+  changes.
+- **Once inside a yard, nothing about scooping/depositing/finishing
+  changes at all.** `finishYard()` keeps computing `bagsAdded` from
+  the visit's total `carryOutCount` exactly as it does today (this
+  already happens *once*, at the end of the whole visit, using the
+  cumulative total — so discovering more waste partway through a visit
+  is automatically folded into that same final count; there's nothing
+  to "go back and reclaim" because nothing was ever spent mid-visit in
+  the first place). `bagSupply` is then decremented by `bagsAdded`,
+  floored at 0 — it can go into a small "used more than you had in
+  stock" grace rather than blocking you from leaving a yard you're
+  already inside. The entry check is the only gate; nothing inside a
+  visit can ever lock up because of bags.
+- This intentionally drops the originally-proposed "reclaim a bag from
+  the trash" idea as unnecessary — the single end-of-visit tally
+  already has the same effect without needing a dedicated mechanic for
+  it.
 
-### 5. Snacks / coffee / soda / water — `world.snackSupply` (or similar)
-- Buy at Gas Station or Store.
-- **Recommendation for v1: pure flavor, no mechanical effect.** Lets
-  you spend money realistically (and adds personality/flavor text)
-  without having to design and balance a whole stamina/energy system
-  from scratch this close to the deadline. A mechanical effect (e.g. a
-  brief small time-efficiency buff) is a clean later addition once the
-  base loop is in and feels right.
+### 5. Gloves — `world.gloveSupply` (count, minor) — not yet decided
+- Lowest-priority of the five; proposal unchanged from the original
+  plan (a box lasts roughly a day's yards, soft/flavor-only effect if
+  you run out, never a hard gate). Can be decided alongside balancing,
+  not before build starts.
 
 ## Location screens: two phases
 
