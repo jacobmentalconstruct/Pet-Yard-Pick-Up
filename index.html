@@ -1386,12 +1386,27 @@
         0 2px 8px rgba(255, 255, 255, 0.72);
     }
 
-    .title-logo {
+    .title-logo-wrap {
+      position: relative;
       width: 100%;
       max-width: 340px;
+    }
+
+    .title-logo {
+      width: 100%;
       height: auto;
       display: block;
       filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55)) drop-shadow(0 1px 10px rgba(255, 255, 255, 0.4));
+    }
+
+    .title-logo-dog {
+      position: absolute;
+      left: 0%;
+      top: 37.9%;
+      width: 47%;
+      height: 55.8%;
+      overflow: visible;
+      filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55));
     }
 
     .title-scene-spacer {
@@ -6710,6 +6725,31 @@
         );
       }
 
+      // A simple, soft-edged running dog mark for the title logo - a cute
+      // cartoon silhouette (not a trace of the busy original ink art) that
+      // nods to the logo's original running-dog pose, in the same flat
+      // green + dark outline treatment as the wordmark beside it.
+      function svgLogoDog() {
+        return (
+          '<svg class="title-logo-dog" viewBox="0 0 495 250" fill="none" aria-hidden="true">' +
+            '<g fill="#2f6a44" stroke="#2c352c" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">' +
+              '<rect x="4" y="150" width="40" height="13" rx="6.5"/>' +
+              '<rect x="20" y="126" width="54" height="13" rx="6.5"/>' +
+              '<rect x="40" y="102" width="50" height="13" rx="6.5"/>' +
+              '<path d="M118 150Q78 108 100 66Q110 48 120 66Q122 108 150 146Z"/>' +
+              '<ellipse cx="185" cy="167" rx="88" ry="48" transform="rotate(-7 185 167)"/>' +
+              '<path d="M233 174Q212 198 216 226" stroke-width="22"/>' +
+              '<path d="M122 170Q100 190 102 220" stroke-width="22"/>' +
+              '<ellipse cx="300" cy="80" rx="17" ry="33" transform="rotate(-32 300 80)"/>' +
+              '<circle cx="332" cy="104" r="51"/>' +
+              '<ellipse cx="383" cy="128" rx="27" ry="19"/>' +
+              '<circle cx="313" cy="89" r="6.5" fill="#2c352c" stroke="none"/>' +
+              '<circle cx="403" cy="129" r="6" fill="#2c352c" stroke="none"/>' +
+            '</g>' +
+          '</svg>'
+        );
+      }
+
       function svgYardDogIcon(calmed) {
         if (calmed) {
           return (
@@ -7027,7 +7067,10 @@
             '</div>' +
             '<div class="title-overlay">' +
               '<header class="title-top-block">' +
-                '<img class="title-logo" src="assets/logo/logo_green_mark.png" alt="Pet Yard Pick-Up">' +
+                '<div class="title-logo-wrap">' +
+                  '<img class="title-logo" src="assets/logo/logo_text_only.png" alt="Pet Yard Pick-Up">' +
+                  svgLogoDog() +
+                '</div>' +
                 '<p class="title-hero-slogan">We Do Doggy Doo-Doo So You Don\'t Have To</p>' +
               '</header>' +
               '<div class="title-scene-spacer" aria-hidden="true"></div>' +
