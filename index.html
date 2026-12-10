@@ -7865,6 +7865,41 @@
         handleYardTileTap(x, y);
       }
 
+      // EXPERIMENTAL: move on press instead of on release. A plain 'click'
+      // only fires once the finger lifts (and the browser has confirmed the
+      // gesture wasn't a scroll/drag), which reads as a faint lag on a phone.
+      // Firing the walk on pointerdown instead removes that lag - but only
+      // when the yard view isn't zoomed/pannable, since in that mode the
+      // browser needs the full press-to-release gesture to tell a tap apart
+      // from a pan. The subsequent 'click' for the same tile is suppressed in
+      // handleAppClick below so the tap never double-fires.
+      let lastPressActionKey = null;
+      let lastPressActionAt = 0;
+
+      function handleYardPointerDown(event) {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (world.ui !== 'YARD' || uiState.confirmModal) return;
+
+        const viewport = document.getElementById('yard-viewport');
+        if (viewport && viewport.classList.contains('is-zoomed')) return;
+
+        const btn = event.target.closest('[data-action="yard-tile"]');
+        if (!btn || btn.disabled) return;
+
+        const x = parseInt(btn.getAttribute('data-x'), 10);
+        const y = parseInt(btn.getAttribute('data-y'), 10);
+        if (Number.isNaN(x) || Number.isNaN(y)) return;
+
+        ensureAudioContext();
+        lastPressActionKey = 'tile:' + x + ',' + y;
+        lastPressActionAt = Date.now();
+        if (uiState.binArmed) {
+          uiState.binArmed = null;
+          uiState.yardNotice = null;
+        }
+        handleYardTileTap(x, y);
+      }
+
       function handleAppClick(event) {
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
@@ -7953,7 +7988,13 @@
           const x = parseInt(target.getAttribute('data-x'), 10);
           const y = parseInt(target.getAttribute('data-y'), 10);
           if (!Number.isNaN(x) && !Number.isNaN(y)) {
-            handleYardTileTap(x, y);
+            // Already handled by handleYardPointerDown's on-press fast path -
+            // don't walk the same tile a second time on release.
+            const justHandledOnPress = lastPressActionKey === 'tile:' + x + ',' + y && (Date.now() - lastPressActionAt) < 800;
+            lastPressActionKey = null;
+            if (!justHandledOnPress) {
+              handleYardTileTap(x, y);
+            }
           }
         } else if (action === 'confirm-finish-yard') {
           finishYard();
@@ -8049,6 +8090,7 @@
       function init() {
         const appEl = document.getElementById('app');
         appEl.addEventListener('click', handleAppClick);
+        appEl.addEventListener('pointerdown', handleYardPointerDown);
         appEl.addEventListener('input', handleAppInput);
 
         initNativeBackButton();
