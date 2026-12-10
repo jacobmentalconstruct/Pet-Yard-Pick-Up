@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>Pet Yard Pick-Up</title>
   <meta name="description" content="Pet Yard Pick-Up — We Do Doggy Doo-Doo So You Don't Have To. A cozy solo pet waste cleanup business, neighborhood route, and yard-scooping game." />
   <meta property="og:title" content="Pet Yard Pick-Up" />
@@ -82,7 +82,7 @@
       line-height: 1.45;
       -webkit-text-size-adjust: 100%;
       overflow-x: hidden;
-      overscroll-behavior: none;
+      overscroll-behavior-y: contain;
     }
 
     button {
@@ -360,6 +360,59 @@
       background: var(--amber-soft);
       border-color: #d6a965;
       color: #6b3c08;
+    }
+
+    .notice-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-pill {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 6px 12px;
+      border: 1.5px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      white-space: nowrap;
+    }
+
+    .btn-pill-confirm {
+      background: var(--ok);
+      color: #ffffff;
+      border-color: #1c4c2a;
+    }
+
+    .btn-pill-confirm:active {
+      filter: brightness(1.1);
+    }
+
+    .btn-pill-cancel {
+      background: #ffffff;
+      color: var(--danger);
+      border-color: var(--danger);
+      padding: 6px 10px;
+    }
+
+    .btn-pill-cancel:active {
+      background: var(--danger-soft);
+    }
+
+    .btn-pill-undo {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-pill-undo:active {
+      background: var(--surface-alt);
     }
 
     /* =========================================
@@ -1774,6 +1827,23 @@
       50% { opacity: 1; }
     }
 
+    .tile-blocked-TRASH_CAN.is-armed::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border: 2.5px solid rgba(255, 255, 255, 0.95);
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 4;
+      box-shadow: 0 0 0 2px rgba(45, 90, 60, 0.85);
+      animation: binArmedPulse 0.9s ease-in-out infinite;
+    }
+
+    @keyframes binArmedPulse {
+      0%, 100% { opacity: 0.6; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+
     .tile-gate::after {
       content: '';
       position: absolute;
@@ -2732,6 +2802,8 @@
         confirmModal: null,
         routeNotice: null, // { text, isWarn }
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
+        binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
+        lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
         fxList: [],
         fxSeq: 1,
         renderedYardKey: null,
@@ -4319,6 +4391,8 @@
         stopYardDogTimer();
         uiState.fxList = [];
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
         uiState.routeNotice = null;
         uiState.renderedYardKey = null;
         const yard = ensureYardForClient(client);
@@ -4638,6 +4712,13 @@
         moveTo(x, y, null);
       }
 
+      // Tapping the bin is a two-step "arm, then confirm" gesture (rather than
+      // an instant deposit) so a mis-tap while walking past the bin can never
+      // silently drop bags in the wrong client's bin. First tap walks over and
+      // arms it with a visible confirm/cancel prompt; a second tap on the bin
+      // (or the confirm button) commits the deposit; tapping anything else, or
+      // the cancel button, backs out with no effect. See also performTrashDeposit,
+      // cancelTrashDeposit, undoTrashDeposit below.
       function depositInTrash() {
         if (world.location !== 'YARD' || world.ui !== 'YARD' || uiState.confirmModal) return;
         const clientId = world.activeVisitId;
@@ -4647,6 +4728,13 @@
         if (!client || !visit || !yard || visit.status !== 'IN_PROGRESS') return;
         const trashPos = ensureTrashCanOnYard(yard, world.wasteByClientId[clientId]);
         if (!trashPos) return;
+
+        // Already armed on this exact bin: a second tap on the bin itself
+        // commits the deposit, same as tapping the confirm button would.
+        if (uiState.binArmed && uiState.binArmed.x === trashPos.x && uiState.binArmed.y === trashPos.y) {
+          performTrashDeposit();
+          return;
+        }
 
         const carryCount = Math.max(0, visit.scoopedCount - (visit.depositedCount || 0));
         if (carryCount <= 0) {
@@ -4686,18 +4774,85 @@
           const carryNow = Math.max(0, visit.scoopedCount - (visit.depositedCount || 0));
           if (carryNow <= 0) return;
 
-          visit.depositedCount = visit.scoopedCount;
-          visit.usedClientTrash = true;
-          playSound('disposal');
-          spawnYardEffect(trashPos.x, trashPos.y, 'Bag deposited!', 'scoop');
-          if (client.disposalPref === 'ONSITE') {
-            uiState.yardNotice = 'Dropped ' + carryNow + ' ' + (carryNow === 1 ? 'pile' : 'piles') + ' into ' + client.name + "'s bin!";
-          } else {
-            uiState.yardNotice = 'Left ' + carryNow + ' ' + (carryNow === 1 ? 'pile' : 'piles') + ' in ' + client.name + "'s bin (haul-away client — they may complain!).";
-          }
-          saveCheckpoint();
-          syncYardDom([]);
+          uiState.binArmed = { x: trashPos.x, y: trashPos.y };
+          uiState.yardNotice = 'Deposit ' + carryNow + ' ' + (carryNow === 1 ? 'pile' : 'piles') + ' into ' + client.name + "'s bin?";
+          playSound('click');
+          render();
         });
+      }
+
+      function performTrashDeposit() {
+        const clientId = world.activeVisitId;
+        const client = getClientById(clientId);
+        const visit = world.visitsByClientId[clientId];
+        const trashPos = uiState.binArmed;
+        uiState.binArmed = null;
+        if (!client || !visit || !trashPos || visit.status !== 'IN_PROGRESS') {
+          render();
+          return;
+        }
+
+        const carryNow = Math.max(0, visit.scoopedCount - (visit.depositedCount || 0));
+        if (carryNow <= 0) {
+          uiState.yardNotice = null;
+          render();
+          return;
+        }
+
+        const previousDeposited = visit.depositedCount || 0;
+        visit.depositedCount = visit.scoopedCount;
+        visit.usedClientTrash = true;
+        playSound('disposal');
+        spawnYardEffect(trashPos.x, trashPos.y, 'Bag deposited!', 'scoop');
+        uiState.lastDeposit = { clientId: clientId, amount: carryNow, previousDeposited: previousDeposited, atMs: Date.now() };
+        if (client.disposalPref === 'ONSITE') {
+          uiState.yardNotice = 'Dropped ' + carryNow + ' ' + (carryNow === 1 ? 'pile' : 'piles') + ' into ' + client.name + "'s bin!";
+        } else {
+          uiState.yardNotice = 'Left ' + carryNow + ' ' + (carryNow === 1 ? 'pile' : 'piles') + ' in ' + client.name + "'s bin (haul-away client — they may complain!).";
+        }
+        saveCheckpoint();
+        render();
+        scheduleUndoExpiry(clientId, carryNow);
+      }
+
+      function cancelTrashDeposit() {
+        if (!uiState.binArmed) return;
+        uiState.binArmed = null;
+        uiState.yardNotice = null;
+        playSound('click');
+        render();
+      }
+
+      // The Undo prompt self-expires after a few seconds rather than lingering
+      // indefinitely; harmless if the player has already moved on by then.
+      function scheduleUndoExpiry(clientId, amount) {
+        setTimeout(function () {
+          if (uiState.lastDeposit && uiState.lastDeposit.clientId === clientId && uiState.lastDeposit.amount === amount) {
+            uiState.lastDeposit = null;
+            render();
+          }
+        }, 7000);
+      }
+
+      function undoTrashDeposit() {
+        if (!uiState.lastDeposit) return;
+        const clientId = world.activeVisitId;
+        if (uiState.lastDeposit.clientId !== clientId) {
+          uiState.lastDeposit = null;
+          return;
+        }
+        const visit = world.visitsByClientId[clientId];
+        if (!visit || visit.status !== 'IN_PROGRESS') {
+          uiState.lastDeposit = null;
+          return;
+        }
+        visit.depositedCount = uiState.lastDeposit.previousDeposited;
+        if (visit.depositedCount <= 0) visit.usedClientTrash = false;
+        uiState.lastDeposit = null;
+        uiState.yardNotice = 'Undid that deposit — bag is back in your bucket.';
+        playSound('scoop');
+        saveCheckpoint();
+        render();
       }
 
       // When tapping an unreachable/blocked tile (obstacle, house, or dog-blocked area), walk toward it and stop cleanly on impact
@@ -4921,6 +5076,8 @@
         stopYardDogTimer();
         uiState.confirmModal = null;
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
 
         // Agreed service rate paid once
         const payCents = client.rateCents;
@@ -5331,6 +5488,8 @@
         uiState.fxList = [];
         uiState.routeNotice = null;
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
         uiState.renderedYardKey = null;
         uiState.routeScrollY = 0;
         uiState.hasRouteScrollSaved = false;
@@ -5364,6 +5523,8 @@
         uiState.fxList = [];
         uiState.routeNotice = null;
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
         uiState.renderedYardKey = null;
 
         const beatRecord = isNewHighScore(world, uiState.highScore);
@@ -5388,6 +5549,8 @@
         uiState.fxList = [];
         uiState.routeNotice = null;
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
         uiState.renderedYardKey = null;
         uiState.routeScrollY = 0;
         uiState.hasRouteScrollSaved = false;
@@ -5411,6 +5574,8 @@
         uiState.fxList = [];
         uiState.routeNotice = null;
         uiState.yardNotice = null;
+        uiState.binArmed = null;
+        uiState.lastDeposit = null;
         uiState.renderedYardKey = null;
         uiState.routeScrollY = 0;
         uiState.hasRouteScrollSaved = false;
@@ -6889,6 +7054,34 @@
         return blocks.join('');
       }
 
+      // Shared by the initial yard render and the lightweight syncYardDom
+      // refresh so the notice bar, the bin arm/confirm/cancel prompt, and the
+      // post-deposit Undo chip never drift out of sync with each other.
+      function renderYardNoticeInnerHtml() {
+        if (uiState.binArmed) {
+          return (
+            '<div class="notice-bar">' +
+              '<span>' + escapeHtml(uiState.yardNotice || 'Deposit here?') + '</span>' +
+              '<div class="notice-actions">' +
+                '<button type="button" class="btn-pill btn-pill-confirm" data-action="confirm-deposit-trash">Deposit</button>' +
+                '<button type="button" class="btn-pill btn-pill-cancel" data-action="cancel-deposit-trash" aria-label="Cancel deposit">&times;</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        if (uiState.lastDeposit && uiState.lastDeposit.clientId === world.activeVisitId) {
+          return (
+            '<div class="notice-bar">' +
+              '<span>' + escapeHtml(uiState.yardNotice || 'Deposited.') + '</span>' +
+              '<div class="notice-actions">' +
+                '<button type="button" class="btn-pill btn-pill-undo" data-action="undo-deposit">Undo</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        return uiState.yardNotice ? '<div class="notice-bar"><span>' + escapeHtml(uiState.yardNotice) + '</span></div>' : '';
+      }
+
       function renderYardShellHtml() {
         const client = getClientById(world.activeVisitId);
         const visit = world.visitsByClientId[world.activeVisitId];
@@ -6932,6 +7125,9 @@
               if (tile.obstacle) classes.push('tile-blocked-' + tile.obstacle);
               if (isTrashCan && carryCount > 0 && client.disposalPref === 'ONSITE') {
                 classes.push('can-deposit');
+              }
+              if (isTrashCan && uiState.binArmed && uiState.binArmed.x === x && uiState.binArmed.y === y) {
+                classes.push('is-armed');
               }
             } else {
               classes.push('tile-walkable', 't-' + tile.terrain);
@@ -7047,9 +7243,7 @@
             '</div>'
           : '';
 
-        const yardNoticeHtml = '<div id="yard-notice-slot">' +
-          (uiState.yardNotice ? '<div class="notice-bar"><span>' + escapeHtml(uiState.yardNotice) + '</span></div>' : '') +
-          '</div>';
+        const yardNoticeHtml = '<div id="yard-notice-slot">' + renderYardNoticeInnerHtml() + '</div>';
 
         const disposalTagHtml = client.disposalPref === 'ONSITE'
           ? '<span class="yard-disposal-tag onsite">Onsite bin OK</span>'
@@ -7171,9 +7365,7 @@
         if (stepEl) stepEl.textContent = String(visit.footsteps);
         const noticeSlot = document.getElementById('yard-notice-slot');
         if (noticeSlot) {
-          noticeSlot.innerHTML = uiState.yardNotice
-            ? '<div class="notice-bar"><span>' + escapeHtml(uiState.yardNotice) + '</span></div>'
-            : '';
+          noticeSlot.innerHTML = renderYardNoticeInnerHtml();
         }
         const trashBtn = document.getElementById('yard-trash-btn');
         if (trashBtn) {
@@ -7618,14 +7810,81 @@
       }
 
       /* --- SINGLE DELEGATED CLICK/TAP HANDLER --- */
+      // A tap that lands on no interactive element at all (the wooden frame
+      // border around the yard, a sliver of padding, a HUD label, just past a
+      // tile's edge while zoomed in) used to silently do nothing - the most
+      // likely cause of "I tapped and nothing happened, had to tap again."
+      // While actually in the yard, reinterpret such a miss as a tap on
+      // whichever tile is nearest, clamped to the grid. This only ever fires
+      // when nothing was hit, so it can never pre-empt a real tap on the dog,
+      // the treat button, the bin, or the gate - those are already matched
+      // first by the data-action lookup in handleAppClick.
+      function handleYardTapMiss(event) {
+        if (world.location !== 'YARD' || world.ui !== 'YARD' || uiState.confirmModal) return;
+
+        // Require the tap to have actually landed inside the yard board frame
+        // itself (the wooden-bordered grid area) - never reinterpret a tap on
+        // the zoom slider, HUD header, hint text, or any other control that
+        // merely sits nearby on the page, even if it's a few pixels away.
+        if (!event.target || typeof event.target.closest !== 'function' || !event.target.closest('.yard-board-frame')) {
+          return;
+        }
+
+        const gridWrap = document.getElementById('yard-grid-wrap');
+        if (!gridWrap) return;
+        const yard = world.yardsByClientId[world.activeVisitId];
+        if (!yard) return;
+
+        const clientX = typeof event.clientX === 'number' ? event.clientX : null;
+        const clientY = typeof event.clientY === 'number' ? event.clientY : null;
+        if (clientX === null || clientY === null) return;
+
+        const rect = gridWrap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        // Small tolerance for the frame's own border/padding around the grid
+        // (already confirmed to be inside .yard-board-frame above).
+        const margin = 12;
+        if (
+          clientX < rect.left - margin || clientX > rect.right + margin ||
+          clientY < rect.top - margin || clientY > rect.bottom + margin
+        ) {
+          return;
+        }
+
+        const relX = clamp(clientX - rect.left, 0, rect.width - 0.01);
+        const relY = clamp(clientY - rect.top, 0, rect.height - 0.01);
+        const x = clamp(Math.floor((relX / rect.width) * yard.width), 0, yard.width - 1);
+        const y = clamp(Math.floor((relY / rect.height) * yard.height), 0, yard.height - 1);
+
+        ensureAudioContext();
+        if (uiState.binArmed) {
+          uiState.binArmed = null;
+          uiState.yardNotice = null;
+        }
+        handleYardTileTap(x, y);
+      }
+
       function handleAppClick(event) {
         const target = event.target.closest('[data-action]');
-        if (!target || target.disabled) return;
+        if (!target || target.disabled) {
+          handleYardTapMiss(event);
+          return;
+        }
 
         // Lazily initialize/resume AudioContext on first user gesture
         ensureAudioContext();
 
         const action = target.getAttribute('data-action');
+
+        // Any tap other than the bin's own confirm/cancel controls backs out
+        // of an armed bin deposit - e.g. walking off toward another tile, the
+        // gate, or the dog all silently cancel it rather than depositing.
+        if (uiState.binArmed && action !== 'deposit-trash' && action !== 'confirm-deposit-trash' && action !== 'cancel-deposit-trash') {
+          uiState.binArmed = null;
+          uiState.yardNotice = null;
+        }
+
         if (action === 'toggle-sound') {
           toggleSoundMuted();
           return;
@@ -7635,6 +7894,9 @@
         if (
           action !== 'yard-tile' &&
           action !== 'deposit-trash' &&
+          action !== 'confirm-deposit-trash' &&
+          action !== 'cancel-deposit-trash' &&
+          action !== 'undo-deposit' &&
           action !== 'give-dog-treat' &&
           action !== 'visit-disposal' &&
           action !== 'confirm-finish-yard' &&
@@ -7679,6 +7941,12 @@
           enterYard(target.getAttribute('data-id'));
         } else if (action === 'deposit-trash') {
           depositInTrash();
+        } else if (action === 'confirm-deposit-trash') {
+          performTrashDeposit();
+        } else if (action === 'cancel-deposit-trash') {
+          cancelTrashDeposit();
+        } else if (action === 'undo-deposit') {
+          undoTrashDeposit();
         } else if (action === 'give-dog-treat') {
           giveDogTreat();
         } else if (action === 'yard-tile') {
@@ -7766,9 +8034,10 @@
             // Dark green background needs light (white) icons/text for contrast
             StatusBarPlugin.setStyle({ style: 'LIGHT' });
           }
-          if (typeof StatusBarPlugin.setOverlaysWebView === 'function') {
-            StatusBarPlugin.setOverlaysWebView({ overlay: false });
-          }
+          // Deliberately not calling setOverlaysWebView here: changing the
+          // WebView's content bounds at runtime (after the page already laid
+          // out against 100dvh) is a known source of viewport/scroll-height
+          // glitches on Android. Leave it at its default.
         } catch (err) {
           // Ignore - purely cosmetic
         }
