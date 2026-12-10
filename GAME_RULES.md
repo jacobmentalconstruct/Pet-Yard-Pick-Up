@@ -1,0 +1,94 @@
+# Pet Yard Pick-Up — Implemented Gameplay Rules
+
+*We Do Doggy Doo-Doo So You Don't Have To*
+
+Self-contained offline browser game delivered in `index.html` using vanilla HTML, CSS, and JavaScript with no network requests or runtime external dependencies.
+
+## 1. Opening Title Screen, Rolling High Score & Retirement
+
+- **Title Screen (`ui = 'TITLE'`)**: Every page load opens on a full-bleed inline SVG scene (`100vw × 100dvh`) depicting a blue sky, clouds/sun, front-facing house, wooden fence, green front lawn, friendly dog, scoop, and green bucket, with the compact translucent Rolling High Score strip (and sound toggle) at the top of the screen above **Pet Yard Pick-Up** and **We Do Doggy Doo-Doo So You Don't Have To**, and the action buttons anchored low over the front lawn.
+  - **Continue**: Displayed only when an active saved run exists, showing `Day X · $Y.YY` and restoring the player to their exact saved screen without losing progress or overwriting storage on reload.
+  - **Start New Game**: Starts a fresh Day 1 immediately when no active run exists; if an active run exists, prompts confirmation and retires the previous run into the Rolling High Score before starting Day 1.
+  - **How to Play**: Accessible on both the Title Screen and the Office Room footer; opens a concise in-game Field Guide covering daily routes, fog of war & scooping, trash bins & gate exit, yard dogs, zoom slider, and desktop shortcuts (`M` / `Esc`).
+  - **Save & Menu**: Available in the Office footer; explicitly saves the checkpoint, stops any active timers, and returns to the Title Screen with **Continue** ready to resume.
+- **Retro Web Audio Sound Table**: Zero-dependency Web Audio API synth driven by `CONFIG.sounds` and `SOUND_TABLE` (`click`, `step`, `spot`, `scoop`, `dogBark`, `dogTreat`, `cash`, `disposal`) with lazy `AudioContext` initialization on first user tap and a **Sound On / Muted** toggle persisted in `pet_yard_pickup_muted_v1`. Dog barks play once on dog spawn and only occasionally (~15% chance) on movement ticks with a strict `6000ms` cooldown, never while muted or calmed.
+- **Rolling High Score (`pet_yard_pickup_highscore_v1`)**: Stored in its own persistent `localStorage` key so starting a new game, resetting a save, or retiring never erases it. Tracks the best single career by **Cash Earned** (primary, tie-broken by piles scooped), along with **Days Worked** and **Total Piles Scooped** (`world.careerScooped`, incremented on every scoop and defaulted to `0` on legacy save migration).
+- **Retirement (`ui = 'RETIRED'`)**: Accessible from the **Retire** button in the Office footer (with confirmation). Displays a Retirement Card thanking the player for keeping the neighborhood clean with Days Worked, Final Cash, Total Piles Scooped, Active Clients, and a **New High Score!** badge when achieved. Dismissing the card records the high score if beaten, clears the active run save (keeping the Rolling High Score), and returns to the Title Screen.
+
+## 2. Yard Scale & Pricing
+
+All yard dimensions, pricing ranges, and modifiers are centralized in `CONFIG.yardSizes` and `CONFIG.pricing`.
+
+| Category | Grid | Base Rate Range | Max Persistent Piles |
+|---|---|---|---|
+| Small | 8 × 8 | $14.00–$15.00 | 48 |
+| Small-Medium | 10 × 10 | $17.00–$19.00 | 60 |
+| Medium | 12 × 12 | $20.00–$22.00 | 72 |
+| Large | 18 × 18 | $25.00–$28.00 | 90 |
+
+- Extra dog modifier: `+$4.00` per dog beyond 1 (`1–3` dogs).
+- Difficulty modifier: `Easy +$0.00`, `Medium +$2.50`, `Tough +$5.00`.
+- Each client's rolled service rate is persisted permanently on the client record.
+- Yards use property-first residential composition: one cohesive house footprint (`VOID`), an enclosed perimeter fence with a residential gate always placed **0–2 tiles away from the house** (Manhattan distance `1–3` to `VOID`), a clickable **trash bin (`TRASH_CAN`)** spawned directly beside the gate, grouped landscaping zones (patio apron, mulch/rock borders, shade-tree leaf drift, tall grass corner, open central lawn), and intentionally placed features (`BLOCKED`), all validated by BFS reachability from the gate.
+- A discreet **Zoom slider (`100%–240%`)** sits cleanly below the yard frame so players can smoothly scale and pan any yard without leaving the board. Small, Small-Medium, and Medium yards start at `100%` (full width), while Large yards (`>= 16 × 16`) auto-default to `170%` on narrow phone viewports (`< 500px`).
+
+## 3. Movement, Scooping Strategy & Live Yard Dog
+
+- Tap any walkable tile to walk along a predictable straight-line or turn-minimizing cardinal shortest path; tapping a new destination mid-walk redirects smoothly from the current tile.
+- Tapping an unreachable or blocked tile (yard obstacle, house wall, or dog-blocked corridor) walks fluidly toward that tapped spot and stops cleanly upon reaching the blocking object.
+- Footsteps are counted per tile moved (never per tap), and each footstep consumes `8s` of in-game working time.
+- **Fog of War**: Unsearched walkable tiles are shaded with a clearly visible dark mist overlay (`.uninspected`), glanced tiles (`Manhattan distance <= 2`, single pass) lift half the shadow (`.inspected-1`), and directly walked or double-checked tiles clear completely into bright lawn (`.inspected-2`)—showing exactly where you have searched without ever revealing whether hidden waste remains.
+- **Live Yard Dog**: Visits that roll a dog event spawn a live SVG dog actor (`visit.dog = { x, y, name, personality, calmed }`) on a walkable tile adjacent to the house (`VOID`) or `DOGHOUSE` (fallback: any walkable tile at least 2 tiles from the gate; never on the gate).
+  - **Personalities**: `WANDER` (steps to random adjacent walkable tiles) or `FOLLOW` (steps toward the scooper to crowd and get in the way).
+  - **Cadence & Reduced Motion**: Moves 1 tile every `900ms` while in `YARD` with no modal open (timer stops when a modal opens or when leaving the yard). Under `prefers-reduced-motion: reduce`, the dog instead moves 1 tile every 2 player footsteps. The dog never steps onto the scooper's tile or the gate.
+  - **Blocking**: While active (`!calmed`), the dog's tile is treated as `BLOCKED` during pathfinding. If the dog steps onto the scooper's next queued path tile mid-walk, scooper movement halts cleanly without collision.
+  - **Give Treat**: Tapping the dog directly (or the compact **Give Treat** button in the yard HUD) spends `90s` (`CONFIG.time.dogPlaySeconds`), adds `+3` client satisfaction, pops a treat feedback effect, and sets `dog.calmed = true`—stopping movement and making the tile passable.
+
+## 4. Inspection & Persistent Waste
+
+- Waste positions are generated once per scheduled day and persisted in `world.wasteByClientId[clientId]`.
+- Uncollected waste persists between visits and across days; each scheduled visit adds **12–16 piles per dog per client** (e.g., `12–16` for 1 dog, `24–32` for 2 dogs, `36–48` for 3 dogs), capped safely by yard size and available walkable space without erasing overlooked waste.
+- Detection combines low-probability peripheral glances with reliable direct inspection: walking past a pile rolls terrain visibility (`Short Grass 0.75`, `Gravel 0.56`, `Rock Bed 0.52`, `Tall Grass 0.36`, `Mulch 0.34`, `Leaves 0.30`) multiplied by Manhattan distance factor (`d=0 pass-through: 0.62`, `d=1: 0.24`, `d=2: 0.09`, `d=3: 0.03`), clamped to `[0.015, 0.96]`, so peripheral walk-bys frequently miss hidden waste and make double-checking yards genuinely worthwhile. Directly clicking a tile and inspecting it spots any pile on that exact tile (`100%`).
+- Overlapping cross-hatch passes improve spotting odds naturally; stationary tapping never triggers peripheral detection rolls (only checking the exact tile underfoot), and reloading an unfinished yard never regenerates waste or re-rolls gate detection.
+- Discovered waste stays visible until scooped (`25s` per scoop, incrementing both `visit.scoopedCount` and persistent `world.careerScooped`).
+
+## 5. Job Completion & Customer Feedback
+
+- Completion is strictly player-controlled by **tapping the yard gate**: the scooper walks to the gate (or prompts immediately if already standing there) and asks whether you are done (**Leave Yard**) or want to **Keep Scooping**. Automatic perfect-yard completion and automatic perfect-yard tips are removed.
+- Hidden waste counts and remaining counts are never disclosed in the HUD, Job Summary, Daily Receipt, or Performance Log.
+- Completing a visit pays the agreed `client.rateCents` once.
+- Overlooked waste queues delayed customer feedback processed at day end: complaints reduce satisfaction (`-10` base, `-5` per extra missed pile, up to `-35`) and post customer messages; spotless yards quietly gain `+4` satisfaction with occasional appreciation notes.
+- Clients whose satisfaction drops below `30` cancel service at day rollover.
+- Desktop convenience shortcuts: `Escape` closes active confirmation modals and `M` toggles retro sound mute.
+
+## 6. Working Time, Seasons & Dynamic Disposal Routing
+
+- Action-driven clock starting at `8:00 AM` each day (zero time passes while idle or in menus).
+- **Daily Route Variation (`CONFIG.dailyJobs`)**: Each working day schedules between **4 and 20 jobs** using a weighted distribution where **4–14 jobs account for 95% of days** and **15–20 jobs are very rare (~5% combined)**. Regular `ACTIVE` clients are rotated in first (prioritizing least recently scheduled), and any remaining slots are filled with one-day `ON_CALL` neighborhood dispatch jobs that clean up cleanly at day rollover.
+- Four rotating seasons (`Spring`, `Summer`, `Autumn`, `Winter`, `5` days per season) with distinct sunset times (`7:30 PM`, `8:45 PM`, `6:15 PM`, `5:00 PM`).
+- Travel between Office, customer properties, and disposal stops consumes distance-based time (`6m` base + `3m` per neighborhood block).
+- **Dynamic Disposal Coordinates**: Disposal stop map positions are calculated dynamically at `y = maxClientRow + 1` from active clients (never hardcoded to rows `4`/`5`), so travel time scales accurately as the client list grows.
+- Past sunset, new yards cannot be started while disposal and office return remain accessible to end the day cleanly.
+
+## 7. Waste Handling & Disposal
+
+- Each client has a persistent `ONSITE` (`Onsite bin OK`) or `HAUL_AWAY` (`Haul-away`) preference displayed in the yard HUD.
+- Every yard spawns a clickable **trash bin** directly next to the gate. Tapping the bin walks the scooper beside it and deposits the current bucket contents into the client's bin (`visit.depositedCount = visit.scoopedCount`, `visit.usedClientTrash = true`, playing the disposal sound and emptying the bucket readout to `0`).
+- Any scooped piles still in the bucket when leaving through the gate are carried out to the truck (`ceil(carryOutCount / 12)` bags added to `world.truckBags`).
+- If the player drops a bag into a **Haul-away** client's personal bin anyway, `unauthorizedTrash` is queued for day-end feedback with a `65%` chance of a customer complaint (`-12` satisfaction and a complaint note).
+- Three map disposal stops:
+  - **Clover Creek Transfer**: `$2.00 + $0.50/bag`, `10 min`, empties all bags.
+  - **Gus's Bait & Compost**: Free, `16 min`, empties all bags.
+  - **Oakridge Dog Park Bin**: Free, `6 min`, small loads up to `2` bags.
+- Remaining bags persist overnight and are highlighted on the Daily Receipt.
+
+## 8. Customer Personality & Performance History
+
+- Clients have named dogs, live in-yard dog encounters, contextual messages, and infrequent holiday (`day 4` of each season) or pup-birthday tips.
+- The last `7` working days are logged in `world.history` (yards cleaned, footsteps, work time, net earnings) without exposing hidden waste data.
+
+## 9. State Separation & Persistence
+
+- One authoritative `world` object separates physical `location` (`OFFICE | NEIGHBORHOOD | YARD`) and `vehicleNode` from displayed `ui` (`TITLE | OFFICE_ROOM | CLIENT_MANAGER | ROUTE | YARD | JOB_SUMMARY | DAILY_RECEIPT | RETIRED`).
+- All progress—including `careerScooped`, active `visit.dog` state, unfinished yards (`scooper`, `footsteps`, `inspectedTiles`, `scoopedCount`, `depositedCount`, `usedClientTrash`), completed `JOB_SUMMARY` and `DAILY_RECEIPT` overlays, persistent yard waste, clock, truck bags, messages, and history—is saved to `localStorage` and restored cleanly via **Continue** on the Title Screen without duplicate payments or day rollovers.
+- Valid saved yards of any supported dimension (`6 × 6` to `32 × 32`) and their accumulated waste are preserved across updates, automatically assigning a safe adjacent trash bin next to the gate if a legacy save predates bins; newly generated properties use the updated dimensions and property-first layouts.
