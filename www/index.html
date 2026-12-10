@@ -2399,6 +2399,44 @@
       white-space: nowrap;
     }
 
+    .cart-row {
+      cursor: default;
+    }
+
+    .cart-stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cart-step-btn {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      color: var(--text, #222);
+    }
+
+    .cart-step-btn:active {
+      background: var(--border);
+    }
+
+    .cart-qty {
+      min-width: 54px;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .cart-checkout-btn {
+      margin: 10px 0 14px;
+    }
+
     .settings-row:last-of-type {
       border-bottom: none;
     }
@@ -2805,10 +2843,12 @@
             { id: 'drink-water', label: 'Water', costCents: 150, note: 'Boring. Effective. Hydrating.' },
             { id: 'drink-snack', label: 'Snack Bar', costCents: 225, note: 'Not great, not bad — fuel is fuel.' }
           ],
-          storeOptions: [
-            { id: 'buy-bags', label: 'Pack of 10 Bags', supply: 'bagSupply', amount: 10, costCents: 500 },
-            { id: 'buy-gloves', label: 'Box of 10 Gloves', supply: 'gloveSupply', amount: 10, costCents: 400 },
-            { id: 'buy-treats', label: 'Bag of 5 Treats', supply: 'treatSupply', amount: 5, costCents: 350 }
+          // Inventory items are bought by the unit through a shopping cart:
+          // step the quantity up/down, then check out for the running total.
+          cartItems: [
+            { key: 'bagSupply', label: 'Bags', unitCostCents: 50 },
+            { key: 'gloveSupply', label: 'Gloves', unitCostCents: 40 },
+            { key: 'treatSupply', label: 'Treats', unitCostCents: 70 }
           ]
         },
 
@@ -3084,6 +3124,7 @@
         confirmModal: null,
         routeNotice: null, // { text, isWarn }
         locationScreenId: null, // disp id of an open Gas Station/Store/Park screen
+        cart: {}, // { gas: gallons, bagSupply: n, gloveSupply: n, treatSupply: n } for the open location screen
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -4810,12 +4851,14 @@
         }
         uiState.routeNotice = null;
         uiState.locationScreenId = dispId;
+        uiState.cart = {};
         saveCheckpoint();
         render();
       }
 
       function closeLocationScreen() {
         uiState.locationScreenId = null;
+        uiState.cart = {};
         render();
       }
 
@@ -4859,43 +4902,96 @@
 
       // Gas is sold by the gallon/liter; each gallon tops off a fixed slice
       // of the tank no matter which unit the Region setting displays.
-      function getGasPurchaseOptions() {
-        const isMetric = audioState.unitSystem === 'metric';
-        const unitLabel = isMetric ? 'L' : 'gal';
-        return CONFIG.supplies.gasPurchaseGallons.map(function (gallons) {
-          const displayAmount = isMetric ? gallons * CONFIG.supplies.litersPerGallon : gallons;
-          return {
-            gallons: gallons,
-            pct: gallons * CONFIG.supplies.gasPctPerGallon,
-            costCents: Math.round(gallons * CONFIG.supplies.gasCentsPerGallon),
-            label: (Math.round(displayAmount * 10) / 10) + ' ' + unitLabel
-          };
-        });
+      function getGasUnit() {
+        return audioState.unitSystem === 'metric'
+          ? { label: 'L', gallonsPerUnit: 1 / CONFIG.supplies.litersPerGallon }
+          : { label: 'gal', gallonsPerUnit: 1 };
       }
 
-      function buyGas(gallonsStr) {
-        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-gas') return;
-        const gallons = parseFloat(gallonsStr);
-        const opt = getGasPurchaseOptions().filter(function (o) { return o.gallons === gallons; })[0];
-        if (!opt) return;
+      function formatGasAmount(gallons) {
+        const unit = getGasUnit();
+        const amount = gallons / unit.gallonsPerUnit;
+        return (Math.round(amount * 10) / 10) + ' ' + unit.label;
+      }
 
-        if (opt.costCents > world.cashCents) {
-          const cheapest = Math.min.apply(null, getGasPurchaseOptions().map(function (o) { return o.costCents; }));
-          if (world.gasPct <= 0 && world.cashCents < cheapest) {
-            uiState.locationScreenId = null;
-            uiState.routeNotice = null;
-            endDay(true);
-            return;
+      // key is 'gas' or one of CONFIG.supplies.cartItems' keys (bagSupply,
+      // gloveSupply, treatSupply); delta is +1 or -1 steps.
+      function cartAdjust(key, delta) {
+        if (!uiState.locationScreenId) return;
+        if (key === 'gas') {
+          const stepGallons = getGasUnit().gallonsPerUnit;
+          const maxGallons = Math.max(0, (100 - world.gasPct) / CONFIG.supplies.gasPctPerGallon);
+          const next = clamp((uiState.cart.gas || 0) + stepGallons * delta, 0, maxGallons);
+          uiState.cart.gas = next;
+        } else {
+          const next = Math.max(0, (uiState.cart[key] || 0) + delta);
+          uiState.cart[key] = next;
+        }
+        render();
+      }
+
+      function getCartLineItems() {
+        const disp = getDisposalById(uiState.locationScreenId);
+        if (!disp) return [];
+        const items = [];
+        if (disp.kind === 'GAS') {
+          const gallons = uiState.cart.gas || 0;
+          if (gallons > 0) {
+            items.push({ key: 'gas', amount: gallons, costCents: Math.round(gallons * CONFIG.supplies.gasCentsPerGallon) });
           }
-          uiState.routeNotice = { text: "Can't afford " + opt.label + ' of gas (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
+        } else if (disp.kind === 'STORE') {
+          CONFIG.supplies.cartItems.forEach(function (item) {
+            const qty = uiState.cart[item.key] || 0;
+            if (qty > 0) {
+              items.push({ key: item.key, label: item.label, amount: qty, costCents: qty * item.unitCostCents });
+            }
+          });
+        }
+        return items;
+      }
+
+      function getCartTotalCents() {
+        return getCartLineItems().reduce(function (sum, item) { return sum + item.costCents; }, 0);
+      }
+
+      function checkoutCart() {
+        const disp = getDisposalById(uiState.locationScreenId);
+        if (!disp) return;
+        const items = getCartLineItems();
+        if (items.length === 0) return;
+        const total = getCartTotalCents();
+
+        if (total > world.cashCents) {
+          if (disp.kind === 'GAS' && world.gasPct <= 0) {
+            const minCostCents = Math.round(getGasUnit().gallonsPerUnit * CONFIG.supplies.gasCentsPerGallon);
+            if (world.cashCents < minCostCents) {
+              uiState.locationScreenId = null;
+              uiState.cart = {};
+              uiState.routeNotice = null;
+              endDay(true);
+              return;
+            }
+          }
+          uiState.routeNotice = { text: "Can't afford that — total is " + formatDollars(total) + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
           render();
           return;
         }
 
+        const parts = [];
+        items.forEach(function (item) {
+          if (item.key === 'gas') {
+            world.gasPct = Math.min(100, world.gasPct + item.amount * CONFIG.supplies.gasPctPerGallon);
+            parts.push(formatGasAmount(item.amount) + ' of gas');
+          } else {
+            world[item.key] += item.amount;
+            parts.push(item.amount + ' ' + item.label.toLowerCase());
+          }
+        });
+
+        world.cashCents -= total;
         advanceTime(90);
-        world.cashCents -= opt.costCents;
-        world.gasPct = Math.min(100, world.gasPct + opt.pct);
-        uiState.routeNotice = { text: 'Filled up ' + opt.label + ' of gas.', isWarn: false };
+        uiState.cart = {};
+        uiState.routeNotice = { text: 'Bought ' + parts.join(', ') + ' for ' + formatDollars(total) + '.', isWarn: false };
         saveCheckpoint();
         playSound('disposal');
         render();
@@ -4914,23 +5010,6 @@
         world.cashCents -= opt.costCents;
         world.dailySpotBuffActive = true;
         uiState.routeNotice = { text: opt.note, isWarn: false };
-        saveCheckpoint();
-        render();
-      }
-
-      function buyStoreItem(optionId) {
-        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-store') return;
-        const opt = CONFIG.supplies.storeOptions.filter(function (o) { return o.id === optionId; })[0];
-        if (!opt) return;
-        if (opt.costCents > world.cashCents) {
-          uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
-          render();
-          return;
-        }
-        advanceTime(60);
-        world.cashCents -= opt.costCents;
-        world[opt.supply] += opt.amount;
-        uiState.routeNotice = { text: 'Bought ' + opt.label + '.', isWarn: false };
         saveCheckpoint();
         render();
       }
@@ -7638,6 +7717,34 @@
           );
         };
 
+        const stepperRow = function (label, sub, qtyLabel, costLabel, key) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info">' +
+                '<div class="location-row-label">' + escapeHtml(label) + '</div>' +
+                (sub ? '<div class="location-row-sub">' + escapeHtml(sub) + '</div>' : '') +
+              '</div>' +
+              '<div class="cart-stepper">' +
+                '<button type="button" class="cart-step-btn" data-action="cart-dec" data-id="' + escapeHtml(key) + '" aria-label="Decrease">&minus;</button>' +
+                '<span class="cart-qty">' + escapeHtml(qtyLabel) + '</span>' +
+                '<button type="button" class="cart-step-btn" data-action="cart-inc" data-id="' + escapeHtml(key) + '" aria-label="Increase">+</button>' +
+              '</div>' +
+              '<div class="location-row-cost">' + escapeHtml(costLabel) + '</div>' +
+            '</div>'
+          );
+        };
+
+        const checkoutHtml = function () {
+          const total = getCartTotalCents();
+          const empty = total <= 0;
+          return (
+            '<button type="button" class="btn btn-primary btn-block cart-checkout-btn"' +
+              (empty ? ' disabled' : ' data-action="checkout-cart"') + '>' +
+              (empty ? 'Cart Empty' : 'Checkout — ' + formatDollars(total)) +
+            '</button>'
+          );
+        };
+
         let bodyHtml = '';
 
         if (disp.kind === 'GAS') {
@@ -7650,18 +7757,33 @@
             dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
             'visit-disposal', disp.id, dumpDisabled, 'No bags to toss'
           );
-          getGasPurchaseOptions().forEach(function (opt) {
-            bodyHtml += row('Buy ' + opt.label + ' of Gas', '+' + Math.round(opt.pct) + '% tank', formatDollars(opt.costCents), 'buy-gas', String(opt.gallons), false, '');
-          });
+          const gasGallons = uiState.cart.gas || 0;
+          const gasUnit = getGasUnit();
+          bodyHtml += stepperRow(
+            'Gas',
+            formatDollars(Math.round(CONFIG.supplies.gasCentsPerGallon * gasUnit.gallonsPerUnit)) + '/' + gasUnit.label,
+            formatGasAmount(gasGallons),
+            gasGallons > 0 ? formatDollars(Math.round(gasGallons * CONFIG.supplies.gasCentsPerGallon)) : '—',
+            'gas'
+          );
+          bodyHtml += checkoutHtml();
           CONFIG.supplies.drinkOptions.forEach(function (opt) {
             bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
           });
           bodyHtml += row('Use the Bathroom', 'Quick break', formatDuration(90), 'use-bathroom', disp.id, false, '');
         } else if (disp.kind === 'STORE') {
           bodyHtml += '<div class="location-status">Bags: ' + world.bagSupply + ' &middot; Gloves: ' + world.gloveSupply + ' &middot; Treats: ' + world.treatSupply + '</div>';
-          CONFIG.supplies.storeOptions.forEach(function (opt) {
-            bodyHtml += row(opt.label, null, formatDollars(opt.costCents), 'buy-store-item', opt.id, false, '');
+          CONFIG.supplies.cartItems.forEach(function (item) {
+            const qty = uiState.cart[item.key] || 0;
+            bodyHtml += stepperRow(
+              item.label,
+              formatDollars(item.unitCostCents) + ' each',
+              String(qty),
+              qty > 0 ? formatDollars(qty * item.unitCostCents) : '—',
+              item.key
+            );
           });
+          bodyHtml += checkoutHtml();
           CONFIG.supplies.drinkOptions.forEach(function (opt) {
             bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
           });
@@ -8960,7 +9082,9 @@
           action !== 'undo-deposit' &&
           action !== 'give-dog-treat' &&
           action !== 'visit-disposal' &&
-          action !== 'buy-gas' &&
+          action !== 'checkout-cart' &&
+          action !== 'cart-inc' &&
+          action !== 'cart-dec' &&
           action !== 'confirm-finish-yard' &&
           action !== 'confirm-end-day'
         ) {
@@ -9003,12 +9127,14 @@
           openLocationScreen(target.getAttribute('data-id'));
         } else if (action === 'close-location') {
           closeLocationScreen();
-        } else if (action === 'buy-gas') {
-          buyGas(target.getAttribute('data-id'));
+        } else if (action === 'cart-inc') {
+          cartAdjust(target.getAttribute('data-id'), 1);
+        } else if (action === 'cart-dec') {
+          cartAdjust(target.getAttribute('data-id'), -1);
+        } else if (action === 'checkout-cart') {
+          checkoutCart();
         } else if (action === 'buy-drink') {
           buyDrink(target.getAttribute('data-id'));
-        } else if (action === 'buy-store-item') {
-          buyStoreItem(target.getAttribute('data-id'));
         } else if (action === 'use-fountain') {
           useParkFountain();
         } else if (action === 'use-bathroom') {
