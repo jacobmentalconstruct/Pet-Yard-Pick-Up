@@ -62,10 +62,23 @@
       box-sizing: border-box;
     }
 
-    html, body {
+    html {
+      height: 100%;
       margin: 0;
       padding: 0;
-      min-height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* body is the single, unambiguous scrolling owner for every document-
+       level screen (Office, Route, Client Manager). html stays a fixed,
+       non-scrolling box - letting both html and body be independently
+       scrollable is a known source of touch-drag-to-scroll failing inside
+       Android WebView even though programmatic/mouse-wheel scrolling still
+       works there. */
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
       background-color: var(--desk-bg);
       background-image:
         radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.35), transparent 50%),
@@ -81,8 +94,10 @@
       font-size: 15px;
       line-height: 1.45;
       -webkit-text-size-adjust: 100%;
+      overflow-y: auto;
       overflow-x: hidden;
       overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
     }
 
     button {
@@ -127,9 +142,17 @@
       margin: 0;
     }
 
+    /* Clears the persistent, fixed-position sound/settings FABs (top:10px,
+       38px tall) so a screen's own header content never renders underneath
+       them. The title screen doesn't need this - its own layout already
+       keeps clear of that corner. */
+    #app:not(.is-title-mode) {
+      padding-top: 54px;
+    }
+
     @media (min-width: 580px) {
       #app:not(.is-title-mode) {
-        padding: 18px 16px 36px;
+        padding: 54px 16px 36px;
       }
     }
 
@@ -2208,17 +2231,21 @@
       padding: 16px;
       z-index: 40;
       overflow-y: auto;
+      overscroll-behavior: contain;
       animation: backdrop-fade 0.14s ease-out;
     }
 
     .overlay-card {
       width: 100%;
       max-width: 430px;
+      max-height: 100%;
       background: var(--surface);
       border: 2px solid var(--border-strong);
       border-radius: 12px;
       box-shadow: 0 10px 28px rgba(20, 26, 20, 0.35);
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
       animation: card-enter 0.16s ease-out;
     }
 
@@ -2239,6 +2266,16 @@
       background: var(--win-bar);
       color: #ffffff;
       border-bottom: 2px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    /* Footer action buttons and button rows sit directly inside .overlay-card
+       alongside .overlay-header/.overlay-body; keep them pinned (never
+       squeezed) so only .overlay-body scrolls when a modal is taller than
+       the viewport. */
+    .overlay-card > .btn,
+    .overlay-card > .modal-actions {
+      flex-shrink: 0;
     }
 
     .overlay-header.caution { background: #9a5513; }
@@ -2526,6 +2563,10 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      overflow-y: auto;
+      min-height: 0;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
 
     .summary-table {
@@ -3627,16 +3668,16 @@
       }
 
       function captureRouteScroll() {
-        if (world && world.ui === 'ROUTE' && typeof window !== 'undefined') {
-          uiState.routeScrollY = window.scrollY || window.pageYOffset || 0;
+        if (world && world.ui === 'ROUTE' && typeof document !== 'undefined') {
+          uiState.routeScrollY = document.body.scrollTop || 0;
           uiState.hasRouteScrollSaved = true;
         }
       }
 
       function restoreRouteScroll() {
-        if (typeof window === 'undefined' || !world || world.ui !== 'ROUTE') return;
+        if (typeof document === 'undefined' || !world || world.ui !== 'ROUTE') return;
         if (uiState.hasRouteScrollSaved) {
-          window.scrollTo(0, uiState.routeScrollY);
+          document.body.scrollTop = uiState.routeScrollY;
         } else if (world.vehicleNode && world.vehicleNode !== 'OFFICE') {
           const el = document.querySelector('[data-node-id="' + world.vehicleNode + '"]');
           if (el && typeof el.scrollIntoView === 'function') {
@@ -4787,7 +4828,7 @@
         world.ui = 'OFFICE_ROOM';
         saveCheckpoint();
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function acceptLead(clientId) {
@@ -5354,8 +5395,8 @@
         }
         if (uiState.yardZoomPct > CONFIG.presentation.zoomMinPct) {
           centerZoomOnScooper(false);
-        } else if (typeof window !== 'undefined') {
-          window.scrollTo(0, 0);
+        } else if (typeof document !== 'undefined') {
+          document.body.scrollTop = 0;
         }
       }
 
@@ -6309,7 +6350,7 @@
         saveCheckpoint();
         playSound('cash');
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function saveAndExitToMenu() {
@@ -6321,7 +6362,7 @@
         uiState.hasActiveRun = true;
         world.ui = 'TITLE';
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function nextDay() {
@@ -6438,7 +6479,7 @@
         uiState.resumeUi = 'OFFICE_ROOM';
         saveCheckpoint();
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function requestRetire() {
@@ -6474,7 +6515,7 @@
         };
         world.ui = 'RETIRED';
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function dismissRetirement() {
@@ -6496,7 +6537,7 @@
         uiState.hasActiveRun = false;
         uiState.resumeUi = 'OFFICE_ROOM';
         render();
-        if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
       function requestResetSave() {
