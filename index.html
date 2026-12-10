@@ -1386,27 +1386,38 @@
         0 2px 8px rgba(255, 255, 255, 0.72);
     }
 
-    .title-logo-wrap {
+    .title-mark {
       position: relative;
       width: 100%;
-      max-width: 340px;
+      max-width: 320px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding-left: 26%;
     }
 
-    .title-logo {
+    .title-hero-line {
+      display: block;
+      text-align: center;
+    }
+
+    .title-hero-line2 {
+      text-align: right;
+      padding-right: 6%;
+    }
+
+    .title-mark-dog {
+      position: absolute;
+      left: -2%;
+      top: 2%;
+      width: 32%;
+      filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55));
+    }
+
+    .title-mark-dog .title-logo-dog {
+      display: block;
       width: 100%;
       height: auto;
-      display: block;
-      filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55)) drop-shadow(0 1px 10px rgba(255, 255, 255, 0.4));
-    }
-
-    .title-logo-dog {
-      position: absolute;
-      left: 0%;
-      top: 26.8%;
-      width: 47%;
-      height: 67.2%;
-      overflow: visible;
-      filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55));
     }
 
     .title-scene-spacer {
@@ -7057,9 +7068,12 @@
             '</div>' +
             '<div class="title-overlay">' +
               '<header class="title-top-block">' +
-                '<div class="title-logo-wrap">' +
-                  '<img class="title-logo" src="assets/logo/logo_text_only.png" alt="Pet Yard Pick-Up">' +
-                  svgLogoDog() +
+                '<div class="title-mark">' +
+                  '<div class="title-mark-dog">' + svgLogoDog() + '</div>' +
+                  '<h1 class="title-hero-main">' +
+                    '<span class="title-hero-line">Pet Yard</span>' +
+                    '<span class="title-hero-line title-hero-line2">Pick-Up</span>' +
+                  '</h1>' +
                 '</div>' +
                 '<p class="title-hero-slogan">We Do Doggy Doo-Doo So You Don\'t Have To</p>' +
               '</header>' +
