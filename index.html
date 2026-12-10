@@ -2354,6 +2354,51 @@
       border-bottom: 1px solid var(--border);
     }
 
+    .location-status {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-dim, #666);
+      padding: 2px 0 8px;
+    }
+
+    .location-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 0;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: none;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .location-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .location-row.is-disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .location-row-label {
+      font-weight: 700;
+    }
+
+    .location-row-sub {
+      font-size: 12.5px;
+      color: var(--text-dim, #666);
+    }
+
+    .location-row-cost {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
     .settings-row:last-of-type {
       border-bottom: none;
     }
@@ -2668,7 +2713,8 @@
             3: 0.03
           },
           minRollChance: 0.015,
-          maxRollChance: 0.96
+          maxRollChance: 0.96,
+          spotBuffBonus: 0.08
         },
 
         // Action-driven in-game clock (integer seconds since midnight; never ticks while idle)
@@ -2698,38 +2744,64 @@
         disposal: {
           locations: [
             {
-              id: 'disp-transfer',
-              name: 'Clover Creek Transfer',
-              subtitle: 'Reliable municipal drop-off · empties all bags',
-              costBaseCents: 200,
-              costPerBagCents: 50,
-              timeSeconds: 10 * 60,
+              id: 'disp-gas',
+              name: 'Pitstop Gas & Go',
+              subtitle: 'Fuel, drinks, and a dumpster out back',
+              costBaseCents: 150,
+              costPerBagCents: 40,
+              timeSeconds: 8 * 60,
               maxBags: null,
               mapX: 0,
-              note: 'Weighed in at the transfer station and emptied the truck cleanly.'
+              kind: 'GAS',
+              note: 'Backed up to the dumpster and emptied the truck clean.'
             },
             {
-              id: 'disp-gus',
-              name: "Gus's Bait & Compost",
-              subtitle: 'Free quirky side-lot bin · slower unload',
+              id: 'disp-store',
+              name: 'Yard Supply Co.',
+              subtitle: 'Bags, gloves, and treats — no dumping here',
               costBaseCents: 0,
               costPerBagCents: 0,
-              timeSeconds: 16 * 60,
-              maxBags: null,
+              timeSeconds: 8 * 60,
+              maxBags: 0,
               mapX: 1,
-              note: 'Gus waved from the porch: "Just toss them past the worm bin, kid!"'
+              kind: 'STORE',
+              note: ''
             },
             {
               id: 'disp-park',
-              name: 'Oakridge Dog Park Bin',
-              subtitle: 'Free quick stop · small loads (up to 2 bags)',
+              name: 'Oakridge Dog Park',
+              subtitle: 'Free dump, water fountain, bathroom',
               costBaseCents: 0,
               costPerBagCents: 0,
               timeSeconds: 6 * 60,
               maxBags: 2,
               mapX: 0,
+              kind: 'PARK',
               note: 'Tucked the bags neatly into the park bin before the ranger strolled past.'
             }
+          ]
+        },
+
+        supplies: {
+          startingBagSupply: 10,
+          startingTreatSupply: 3,
+          startingGloveSupply: 5,
+          gasDrainPerSecond: 100 / (3 * 3600),
+          minGasForWarning: 20,
+          gasOptions: [
+            { id: 'gas-half', label: 'Half Tank', amount: 50, costCents: 800 },
+            { id: 'gas-full', label: 'Full Tank', amount: 100, costCents: 1500 }
+          ],
+          drinkOptions: [
+            { id: 'drink-coffee', label: 'Coffee', costCents: 250, note: 'Hot, strong, and exactly what the morning needed.' },
+            { id: 'drink-soda', label: 'Soda', costCents: 200, note: 'Cold, fizzy, and gone in four gulps.' },
+            { id: 'drink-water', label: 'Water', costCents: 150, note: 'Boring. Effective. Hydrating.' },
+            { id: 'drink-snack', label: 'Snack Bar', costCents: 225, note: 'Not great, not bad — fuel is fuel.' }
+          ],
+          storeOptions: [
+            { id: 'buy-bags', label: 'Pack of 10 Bags', supply: 'bagSupply', amount: 10, costCents: 500 },
+            { id: 'buy-gloves', label: 'Box of 10 Gloves', supply: 'gloveSupply', amount: 10, costCents: 400 },
+            { id: 'buy-treats', label: 'Bag of 5 Treats', supply: 'treatSupply', amount: 5, costCents: 350 }
           ]
         },
 
@@ -3004,6 +3076,7 @@
         hasRouteScrollSaved: false,
         confirmModal: null,
         routeNotice: null, // { text, isWarn }
+        locationScreenId: null, // disp id of an open Gas Station/Store/Park screen
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -4366,6 +4439,11 @@
           cashCents: 0,
           careerScooped: 0,
           truckBags: 0,
+          gasPct: 100,
+          bagSupply: CONFIG.supplies.startingBagSupply,
+          treatSupply: CONFIG.supplies.startingTreatSupply,
+          gloveSupply: CONFIG.supplies.startingGloveSupply,
+          dailySpotBuffActive: false,
           dailyTargetJobs: rollDailyJobTarget(),
           clients: initialClients,
           yardsByClientId: yardsByClientId,
@@ -4590,7 +4668,7 @@
         if (world.location !== 'NEIGHBORHOOD' || world.ui !== 'ROUTE') return;
         captureRouteScroll();
         const travel = estimateTravelSeconds(world.vehicleNode, 'OFFICE');
-        advanceTime(travel);
+        if (!driveToward('OFFICE', travel)) { render(); return; }
         world.vehicleNode = 'OFFICE';
         uiState.confirmModal = null;
         uiState.routeNotice = null;
@@ -4683,14 +4761,49 @@
         restoreRouteScroll();
       }
 
-      /* --- DISPOSAL DESTINATIONS --- */
+      /* --- DISPOSAL DESTINATIONS, GAS STATION & STORE --- */
       function calculateDisposalCost(disp, bagsToDrop) {
         if (bagsToDrop <= 0) return 0;
         return disp.costBaseCents + disp.costPerBagCents * bagsToDrop;
       }
 
-      function visitDisposal(dispId) {
+      // Drives the truck toward toNodeId, draining gas and advancing the
+      // clock along the way. Returns false (and leaves the truck put) if
+      // the tank is empty and toNodeId isn't the gas station.
+      function driveToward(toNodeId, travelSecs) {
+        if (world.gasPct <= 0 && toNodeId !== 'disp-gas') {
+          uiState.routeNotice = { text: "You're out of gas — head to the station!", isWarn: true };
+          return false;
+        }
+        if (travelSecs > 0) {
+          advanceTime(travelSecs);
+          world.gasPct = Math.max(0, world.gasPct - travelSecs * CONFIG.supplies.gasDrainPerSecond);
+        }
+        return true;
+      }
+
+      function openLocationScreen(dispId) {
         if (world.location !== 'NEIGHBORHOOD' || world.ui !== 'ROUTE') return;
+        const disp = getDisposalById(dispId);
+        if (!disp) return;
+        if (world.vehicleNode !== dispId) {
+          const travelSecs = estimateTravelSeconds(world.vehicleNode, dispId);
+          if (!driveToward(dispId, travelSecs)) { render(); return; }
+          world.vehicleNode = dispId;
+        }
+        uiState.routeNotice = null;
+        uiState.locationScreenId = dispId;
+        saveCheckpoint();
+        render();
+      }
+
+      function closeLocationScreen() {
+        uiState.locationScreenId = null;
+        render();
+      }
+
+      function visitDisposal(dispId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== dispId) return;
         const disp = getDisposalById(dispId);
         if (!disp) return;
         if (world.truckBags <= 0) {
@@ -4710,22 +4823,100 @@
           return;
         }
 
-        const travelSecs = estimateTravelSeconds(world.vehicleNode, disp.id);
-        advanceTime(travelSecs + disp.timeSeconds);
+        advanceTime(disp.timeSeconds);
         world.cashCents -= feeCents;
         world.dayStats.disposalSpentCents += feeCents;
         world.truckBags -= bagsToDrop;
-        world.vehicleNode = disp.id;
 
         const bagWord = bagsToDrop === 1 ? 'bag' : 'bags';
         const feeText = feeCents > 0 ? ' for ' + formatDollars(feeCents) : ' (free)';
         uiState.routeNotice = {
-          text: disp.note + ' Dropped ' + bagsToDrop + ' ' + bagWord + feeText + ' (' + formatDuration(travelSecs + disp.timeSeconds) + ').',
+          text: disp.note + ' Dropped ' + bagsToDrop + ' ' + bagWord + feeText + ' (' + formatDuration(disp.timeSeconds) + ').',
           isWarn: false
         };
 
         saveCheckpoint();
         playSound('disposal');
+        render();
+      }
+
+      function buyGas(optionId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-gas') return;
+        const opt = CONFIG.supplies.gasOptions.filter(function (o) { return o.id === optionId; })[0];
+        if (!opt) return;
+
+        if (opt.costCents > world.cashCents) {
+          const cheapest = Math.min.apply(null, CONFIG.supplies.gasOptions.map(function (o) { return o.costCents; }));
+          if (world.gasPct <= 0 && world.cashCents < cheapest) {
+            uiState.locationScreenId = null;
+            uiState.routeNotice = null;
+            endDay(true);
+            return;
+          }
+          uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
+          render();
+          return;
+        }
+
+        advanceTime(90);
+        world.cashCents -= opt.costCents;
+        world.gasPct = Math.min(100, world.gasPct + opt.amount);
+        uiState.routeNotice = { text: 'Filled up: ' + opt.label + '.', isWarn: false };
+        saveCheckpoint();
+        playSound('disposal');
+        render();
+      }
+
+      function buyDrink(optionId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-gas') return;
+        const opt = CONFIG.supplies.drinkOptions.filter(function (o) { return o.id === optionId; })[0];
+        if (!opt) return;
+        if (opt.costCents > world.cashCents) {
+          uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
+          render();
+          return;
+        }
+        advanceTime(60);
+        world.cashCents -= opt.costCents;
+        world.dailySpotBuffActive = true;
+        uiState.routeNotice = { text: opt.note, isWarn: false };
+        saveCheckpoint();
+        render();
+      }
+
+      function buyStoreItem(optionId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-store') return;
+        const opt = CONFIG.supplies.storeOptions.filter(function (o) { return o.id === optionId; })[0];
+        if (!opt) return;
+        if (opt.costCents > world.cashCents) {
+          uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
+          render();
+          return;
+        }
+        advanceTime(60);
+        world.cashCents -= opt.costCents;
+        world[opt.supply] += opt.amount;
+        uiState.routeNotice = { text: 'Bought ' + opt.label + '.', isWarn: false };
+        saveCheckpoint();
+        render();
+      }
+
+      function useParkFountain() {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-park') return;
+        advanceTime(60);
+        uiState.routeNotice = { text: 'Topped off at the water fountain. Refreshing.', isWarn: false };
+        saveCheckpoint();
+        render();
+      }
+
+      function useLocationBathroom(dispId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== dispId) return;
+        advanceTime(90);
+        const text = dispId === 'disp-gas'
+          ? 'Used the gas station bathroom. Questionable, but functional.'
+          : 'Used the park bathroom. Surprisingly clean.';
+        uiState.routeNotice = { text: text, isWarn: false };
+        saveCheckpoint();
         render();
       }
 
@@ -4932,6 +5123,15 @@
         if (!client || (client.status !== 'ACTIVE' && client.status !== 'ON_CALL')) return;
         if (!visit || (visit.status !== 'PENDING' && visit.status !== 'IN_PROGRESS')) return;
 
+        if (visit.status === 'PENDING' && world.bagSupply <= 0) {
+          uiState.routeNotice = {
+            text: 'No bags in stock — restock at the Store before starting a new yard.',
+            isWarn: true
+          };
+          render();
+          return;
+        }
+
         captureRouteScroll();
         cancelMovementTimer();
         stopYardDogTimer();
@@ -4948,7 +5148,7 @@
         let spawnedFreshDog = false;
         if (visit.status === 'PENDING') {
           const travelSecs = estimateTravelSeconds(world.vehicleNode, clientId);
-          advanceTime(travelSecs);
+          if (!driveToward(clientId, travelSecs)) { render(); return; }
           world.vehicleNode = clientId;
 
           visit.scooper = { x: yard.gate.x, y: yard.gate.y };
@@ -5182,8 +5382,9 @@
             const tile = yard.tiles[tileIndex(yard.width, p.x, p.y)];
             const terrainVis = CONFIG.detection.terrainVisibility[tile.terrain] || 0.4;
             const distFactor = CONFIG.detection.distanceFactor[dist] || 0;
+            const spotBuff = world.dailySpotBuffActive ? CONFIG.detection.spotBuffBonus : 0;
             chance = clamp(
-              terrainVis * distFactor,
+              terrainVis * distFactor + spotBuff,
               CONFIG.detection.minRollChance,
               CONFIG.detection.maxRollChance
             );
@@ -5590,9 +5791,15 @@
         const visit = world.visitsByClientId[world.activeVisitId];
         if (!client || !visit || visit.status !== 'IN_PROGRESS') return;
         if (!visit.dog || visit.dog.calmed) return;
+        if (world.treatSupply <= 0) {
+          uiState.yardNotice = "Out of treats — this pup won't calm down until you restock at the Store.";
+          render();
+          return;
+        }
 
         stopYardDogTimer();
         visit.dog.calmed = true;
+        world.treatSupply -= 1;
         visit.timeSpentSeconds += CONFIG.time.dogPlaySeconds;
         advanceTime(CONFIG.time.dogPlaySeconds);
         client.satisfaction = clamp(client.satisfaction + CONFIG.events.dogInteractionSatGain, 0, 100);
@@ -5672,6 +5879,7 @@
         if (carryOutCount > 0) {
           bagsAdded = Math.max(1, Math.ceil(carryOutCount / CONFIG.waste.pilesPerBag));
           world.truckBags += bagsAdded;
+          world.bagSupply = Math.max(0, world.bagSupply - bagsAdded);
         }
         const usedClientTrash = Boolean(visit.usedClientTrash && depositedCount > 0);
         const unauthorizedTrash = Boolean(usedClientTrash && client.disposalPref === 'HAUL_AWAY');
@@ -5927,6 +6135,8 @@
         world.location = 'OFFICE';
         world.ui = 'DAILY_RECEIPT';
         world.dayStats = { footsteps: 0, scooped: 0, disposalSpentCents: 0 };
+        world.dailySpotBuffActive = false;
+        uiState.locationScreenId = null;
         uiState.routeScrollY = 0;
         uiState.hasRouteScrollSaved = false;
 
@@ -6238,6 +6448,11 @@
           cashCents: w.cashCents,
           careerScooped: Number.isInteger(w.careerScooped) && w.careerScooped >= 0 ? w.careerScooped : 0,
           truckBags: w.truckBags,
+          gasPct: w.gasPct,
+          bagSupply: w.bagSupply,
+          treatSupply: w.treatSupply,
+          gloveSupply: w.gloveSupply,
+          dailySpotBuffActive: w.dailySpotBuffActive,
           dailyTargetJobs: Number.isInteger(w.dailyTargetJobs) ? w.dailyTargetJobs : rollDailyJobTarget(),
           clients: w.clients,
           yardsByClientId: w.yardsByClientId,
@@ -6453,6 +6668,11 @@
           cashCents: parsed.cashCents,
           careerScooped: Number.isInteger(parsed.careerScooped) && parsed.careerScooped >= 0 ? parsed.careerScooped : 0,
           truckBags: Number.isInteger(parsed.truckBags) && parsed.truckBags >= 0 ? parsed.truckBags : 0,
+          gasPct: typeof parsed.gasPct === 'number' && parsed.gasPct >= 0 && parsed.gasPct <= 100 ? parsed.gasPct : 100,
+          bagSupply: Number.isInteger(parsed.bagSupply) && parsed.bagSupply >= 0 ? parsed.bagSupply : CONFIG.supplies.startingBagSupply,
+          treatSupply: Number.isInteger(parsed.treatSupply) && parsed.treatSupply >= 0 ? parsed.treatSupply : CONFIG.supplies.startingTreatSupply,
+          gloveSupply: Number.isInteger(parsed.gloveSupply) && parsed.gloveSupply >= 0 ? parsed.gloveSupply : CONFIG.supplies.startingGloveSupply,
+          dailySpotBuffActive: Boolean(parsed.dailySpotBuffActive),
           dailyTargetJobs: Number.isInteger(parsed.dailyTargetJobs) && parsed.dailyTargetJobs >= CONFIG.dailyJobs.min && parsed.dailyTargetJobs <= CONFIG.dailyJobs.max
             ? parsed.dailyTargetJobs
             : rollDailyJobTarget(),
@@ -6535,7 +6755,7 @@
       }
 
       function svgDisposalBinIcon(id) {
-        const fill = id === 'disp-transfer' ? '#587285' : (id === 'disp-gus' ? '#8c6239' : '#4a7a51');
+        const fill = id === 'disp-gas' ? '#587285' : (id === 'disp-store' ? '#8c6239' : '#4a7a51');
         return (
           '<svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">' +
             '<rect x="6" y="11" width="24" height="20" rx="3" fill="' + fill + '" stroke="#283128" stroke-width="2"/>' +
@@ -7359,6 +7579,85 @@
         );
       }
 
+      /* --- GAS STATION / STORE / PARK SCREEN --- */
+      function renderLocationOverlayHtml() {
+        const disp = getDisposalById(uiState.locationScreenId);
+        if (!disp) return '';
+
+        const row = function (label, sub, costLabel, action, dataId, disabled, warnLabel) {
+          return (
+            '<button type="button" class="location-row' + (disabled ? ' is-disabled' : '') + '"' +
+              (disabled ? ' disabled' : ' data-action="' + action + '"' + (dataId ? ' data-id="' + escapeHtml(dataId) + '"' : '')) + '>' +
+              '<div class="location-row-info">' +
+                '<div class="location-row-label">' + escapeHtml(label) + '</div>' +
+                (sub ? '<div class="location-row-sub">' + escapeHtml(sub) + '</div>' : '') +
+              '</div>' +
+              '<div class="location-row-cost">' + escapeHtml(disabled && warnLabel ? warnLabel : costLabel) + '</div>' +
+            '</button>'
+          );
+        };
+
+        let bodyHtml = '';
+
+        if (disp.kind === 'GAS') {
+          bodyHtml += '<div class="location-status">Gas: ' + Math.round(world.gasPct) + '%</div>';
+          const dumpDisabled = world.truckBags <= 0;
+          const dumpCost = calculateDisposalCost(disp, world.truckBags);
+          bodyHtml += row(
+            'Dump the Truck',
+            disp.subtitle,
+            dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
+            'visit-disposal', disp.id, dumpDisabled, 'Truck empty'
+          );
+          CONFIG.supplies.gasOptions.forEach(function (opt) {
+            bodyHtml += row('Buy ' + opt.label, '+' + opt.amount + '% gas', formatDollars(opt.costCents), 'buy-gas', opt.id, false, '');
+          });
+          CONFIG.supplies.drinkOptions.forEach(function (opt) {
+            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+          });
+          bodyHtml += row('Use the Bathroom', 'Quick break', formatDuration(90), 'use-bathroom', disp.id, false, '');
+        } else if (disp.kind === 'STORE') {
+          bodyHtml += '<div class="location-status">Bags: ' + world.bagSupply + ' &middot; Gloves: ' + world.gloveSupply + ' &middot; Treats: ' + world.treatSupply + '</div>';
+          CONFIG.supplies.storeOptions.forEach(function (opt) {
+            bodyHtml += row(opt.label, null, formatDollars(opt.costCents), 'buy-store-item', opt.id, false, '');
+          });
+        } else if (disp.kind === 'PARK') {
+          const dumpDisabled = world.truckBags <= 0;
+          const bagsToDrop = disp.maxBags ? Math.min(world.truckBags, disp.maxBags) : world.truckBags;
+          const dumpCost = calculateDisposalCost(disp, bagsToDrop);
+          bodyHtml += row(
+            'Dump the Truck',
+            disp.subtitle,
+            dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
+            'visit-disposal', disp.id, dumpDisabled, 'Truck empty'
+          );
+          bodyHtml += row('Water Fountain', 'Free', 'Free · ' + formatDuration(60), 'use-fountain', disp.id, false, '');
+          bodyHtml += row('Use the Bathroom', 'Free', 'Free · ' + formatDuration(90), 'use-bathroom', disp.id, false, '');
+        }
+
+        const noticeHtml = uiState.routeNotice
+          ? '<div class="notice-bar' + (uiState.routeNotice.isWarn ? ' is-warn' : '') + '">' +
+              '<span>' + escapeHtml(uiState.routeNotice.text) + '</span>' +
+            '</div>'
+          : '';
+
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="location-title">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">' + escapeHtml(disp.name) + '</div>' +
+                '<h2 id="location-title" class="overlay-title">' + escapeHtml(disp.subtitle) + '</h2>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                bodyHtml +
+                noticeHtml +
+              '</div>' +
+              '<button type="button" class="btn btn-secondary btn-block" data-action="close-location">Back to Route</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       /* --- ROUTE VIEW --- */
       function renderRouteHtml() {
         const visits = Object.values(world.visitsByClientId);
@@ -7404,19 +7703,13 @@
 
         const disposalHtml = CONFIG.disposal.locations.map(function (disp) {
           const isHere = world.vehicleNode === disp.id;
-          const travelSecs = estimateTravelSeconds(world.vehicleNode, disp.id);
-          const bagsToDrop = disp.maxBags ? Math.min(world.truckBags, disp.maxBags) : world.truckBags;
-          const cost = calculateDisposalCost(disp, bagsToDrop);
-          const totalTime = travelSecs + disp.timeSeconds;
-          const disabled = world.truckBags <= 0;
-          const costLabel = disabled
-            ? 'Empty truck'
-            : ((cost === 0 ? 'Free' : formatDollars(cost)) + ' · ' + formatDuration(totalTime));
+          const travelSecs = isHere ? 0 : estimateTravelSeconds(world.vehicleNode, disp.id);
+          const costLabel = isHere ? 'Parked here' : formatDuration(travelSecs) + ' drive';
 
           return (
             '<button type="button" class="disposal-btn' + (isHere ? ' is-vehicle-here' : '') + '"' +
               ' data-node-id="' + escapeHtml(disp.id) + '"' +
-              (disabled ? ' disabled' : ' data-action="visit-disposal" data-id="' + escapeHtml(disp.id) + '"') + '>' +
+              ' data-action="open-location" data-id="' + escapeHtml(disp.id) + '">' +
               (isHere ? '<span class="vehicle-tag">Truck here</span>' : '') +
               svgDisposalBinIcon(disp.id) +
               '<div class="disposal-info">' +
@@ -8437,7 +8730,7 @@
           stopYardDogTimer();
           uiState.renderedYardKey = null;
           uiState.cellCache = null;
-          html = renderRouteHtml();
+          html = renderRouteHtml() + (uiState.locationScreenId ? renderLocationOverlayHtml() : '');
         } else if (world.ui === 'YARD') {
           uiState.renderedYardKey = world.day + ':' + world.activeVisitId;
           html = renderYardShellHtml();
@@ -8619,6 +8912,7 @@
           action !== 'undo-deposit' &&
           action !== 'give-dog-treat' &&
           action !== 'visit-disposal' &&
+          action !== 'buy-gas' &&
           action !== 'confirm-finish-yard' &&
           action !== 'confirm-end-day'
         ) {
@@ -8657,6 +8951,20 @@
           goToNeighborhood();
         } else if (action === 'visit-disposal') {
           visitDisposal(target.getAttribute('data-id'));
+        } else if (action === 'open-location') {
+          openLocationScreen(target.getAttribute('data-id'));
+        } else if (action === 'close-location') {
+          closeLocationScreen();
+        } else if (action === 'buy-gas') {
+          buyGas(target.getAttribute('data-id'));
+        } else if (action === 'buy-drink') {
+          buyDrink(target.getAttribute('data-id'));
+        } else if (action === 'buy-store-item') {
+          buyStoreItem(target.getAttribute('data-id'));
+        } else if (action === 'use-fountain') {
+          useParkFountain();
+        } else if (action === 'use-bathroom') {
+          useLocationBathroom(target.getAttribute('data-id'));
         } else if (action === 'enter-yard') {
           enterYard(target.getAttribute('data-id'));
         } else if (action === 'deposit-trash') {
@@ -8722,6 +9030,9 @@
         } else if (event.key === 'Escape' && uiState.settingsOpen) {
           event.preventDefault();
           closeSettings();
+        } else if (event.key === 'Escape' && uiState.locationScreenId) {
+          event.preventDefault();
+          closeLocationScreen();
         } else if ((event.key === 'm' || event.key === 'M') && tag !== 'input' && tag !== 'textarea') {
           ensureAudioContext();
           toggleSoundMuted();
@@ -8744,6 +9055,10 @@
           }
           if (uiState.confirmModal) {
             dismissConfirmModal();
+            return;
+          }
+          if (uiState.locationScreenId) {
+            closeLocationScreen();
             return;
           }
           if (world.ui === 'TITLE' || world.ui === 'RETIRED') {
