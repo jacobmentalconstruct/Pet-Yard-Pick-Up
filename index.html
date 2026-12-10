@@ -4902,7 +4902,7 @@
       }
 
       function buyDrink(optionId) {
-        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-store') return;
+        if (world.location !== 'NEIGHBORHOOD' || (world.vehicleNode !== 'disp-store' && world.vehicleNode !== 'disp-gas')) return;
         const opt = CONFIG.supplies.drinkOptions.filter(function (o) { return o.id === optionId; })[0];
         if (!opt) return;
         if (opt.costCents > world.cashCents) {
@@ -7652,6 +7652,9 @@
           );
           getGasPurchaseOptions().forEach(function (opt) {
             bodyHtml += row('Buy ' + opt.label + ' of Gas', '+' + Math.round(opt.pct) + '% tank', formatDollars(opt.costCents), 'buy-gas', String(opt.gallons), false, '');
+          });
+          CONFIG.supplies.drinkOptions.forEach(function (opt) {
+            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
           });
           bodyHtml += row('Use the Bathroom', 'Quick break', formatDuration(90), 'use-bathroom', disp.id, false, '');
         } else if (disp.kind === 'STORE') {
