@@ -7074,7 +7074,7 @@
             '<div class="notice-bar">' +
               '<span>' + escapeHtml(uiState.yardNotice || 'Deposited.') + '</span>' +
               '<div class="notice-actions">' +
-                '<button type="button" class="btn-pill btn-pill-undo" data-action="undo-deposit">Undo</button>' +
+                '<button type="button" class="btn-pill btn-pill-undo" data-action="undo-deposit">Take out bag</button>' +
               '</div>' +
             '</div>'
           );
@@ -7819,16 +7819,15 @@
       // when nothing was hit, so it can never pre-empt a real tap on the dog,
       // the treat button, the bin, or the gate - those are already matched
       // first by the data-action lookup in handleAppClick.
+      // Never reinterpret a tap as a yard move if it landed on any of these -
+      // the zoom slider, HUD header, hint text, notice/bin-confirm bar, or the
+      // daylight strip - even if they happen to sit within the margin below.
+      const YARD_TAP_MISS_EXCLUDED_SELECTOR = '.yard-hud, .yard-hint, .yard-zoom-bar, #yard-notice-slot, .daylight-strip';
+
       function handleYardTapMiss(event) {
         if (world.location !== 'YARD' || world.ui !== 'YARD' || uiState.confirmModal) return;
-
-        // Require the tap to have actually landed inside the yard board frame
-        // itself (the wooden-bordered grid area) - never reinterpret a tap on
-        // the zoom slider, HUD header, hint text, or any other control that
-        // merely sits nearby on the page, even if it's a few pixels away.
-        if (!event.target || typeof event.target.closest !== 'function' || !event.target.closest('.yard-board-frame')) {
-          return;
-        }
+        if (!event.target || typeof event.target.closest !== 'function') return;
+        if (event.target.closest(YARD_TAP_MISS_EXCLUDED_SELECTOR)) return;
 
         const gridWrap = document.getElementById('yard-grid-wrap');
         if (!gridWrap) return;
@@ -7842,9 +7841,11 @@
         const rect = gridWrap.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
 
-        // Small tolerance for the frame's own border/padding around the grid
-        // (already confirmed to be inside .yard-board-frame above).
-        const margin = 12;
+        // Generous enough to cover the frame's wooden border, its drop shadow
+        // (offset 4px right / 5px down), and a sliver of the tan page
+        // background beyond that - so a tap just outside the visible box
+        // still counts, while the excluded selectors above keep real UI safe.
+        const margin = 22;
         if (
           clientX < rect.left - margin || clientX > rect.right + margin ||
           clientY < rect.top - margin || clientY > rect.bottom + margin
