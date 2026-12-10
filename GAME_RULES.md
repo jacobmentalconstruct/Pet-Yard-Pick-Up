@@ -12,6 +12,7 @@ Self-contained offline browser game delivered in `index.html` using vanilla HTML
   - **How to Play**: Accessible on both the Title Screen and the Office Room footer; opens a concise in-game Field Guide covering daily routes, fog of war & scooping, trash bins & gate exit, yard dogs, zoom slider, and desktop shortcuts (`M` / `Esc`).
   - **Save & Menu**: Available in the Office footer; explicitly saves the checkpoint, stops any active timers, and returns to the Title Screen with **Continue** ready to resume.
 - **Retro Web Audio Sound Table**: Zero-dependency Web Audio API synth driven by `CONFIG.sounds` and `SOUND_TABLE` (`click`, `step`, `spot`, `scoop`, `dogBark`, `dogTreat`, `cash`, `disposal`) with lazy `AudioContext` initialization on first user tap and a **Sound On / Muted** toggle persisted in `pet_yard_pickup_muted_v1`. Dog barks play once on dog spawn and only occasionally (~15% chance) on movement ticks with a strict `6000ms` cooldown, never while muted or calmed.
+- **Procedural Music**: A zero-dependency lookahead-scheduled Web Audio music engine (`MUSIC_SONGS`) plays short looping two-voice (lead + bass) chiptune tracks — "Pickup Polka", "Route Rhythm", and "Greensleeves" — previewable from the Settings overlay, independent of the sound-effect mute toggle.
 - **Rolling High Score (`pet_yard_pickup_highscore_v1`)**: Stored in its own persistent `localStorage` key so starting a new game, resetting a save, or retiring never erases it. Tracks the best single career by **Cash Earned** (primary, tie-broken by piles scooped), along with **Days Worked** and **Total Piles Scooped** (`world.careerScooped`, incremented on every scoop and defaulted to `0` on legacy save migration).
 - **Retirement (`ui = 'RETIRED'`)**: Accessible from the **Retire** button in the Office footer (with confirmation). Displays a Retirement Card thanking the player for keeping the neighborhood clean with Days Worked, Final Cash, Total Piles Scooped, Active Clients, and a **New High Score!** badge when achieved. Dismissing the card records the high score if beaten, clears the active run save (keeping the Rolling High Score), and returns to the Title Screen.
 
@@ -42,12 +43,13 @@ All yard dimensions, pricing ranges, and modifiers are centralized in `CONFIG.ya
   - **Personalities**: `WANDER` (steps to random adjacent walkable tiles) or `FOLLOW` (steps toward the scooper to crowd and get in the way).
   - **Cadence & Reduced Motion**: Moves 1 tile every `900ms` while in `YARD` with no modal open (timer stops when a modal opens or when leaving the yard). Under `prefers-reduced-motion: reduce`, the dog instead moves 1 tile every 2 player footsteps. The dog never steps onto the scooper's tile or the gate.
   - **Blocking**: While active (`!calmed`), the dog's tile is treated as `BLOCKED` during pathfinding. If the dog steps onto the scooper's next queued path tile mid-walk, scooper movement halts cleanly without collision.
-  - **Give Treat**: Tapping the dog directly (or the compact **Give Treat** button in the yard HUD) spends `90s` (`CONFIG.time.dogPlaySeconds`), adds `+3` client satisfaction, pops a treat feedback effect, and sets `dog.calmed = true`—stopping movement and making the tile passable.
+  - **Give Treat**: Tapping the dog directly (or the compact **Give Treat** button in the yard HUD) consumes 1 unit of `world.treatSupply`, spends `90s` (`CONFIG.time.dogPlaySeconds`), adds `+3` client satisfaction, pops a treat feedback effect, and sets `dog.calmed = true`—stopping movement and making the tile passable. Out of treats, the dog won't calm down until the player restocks at the Store.
 
 ## 4. Inspection & Persistent Waste
 
-- Waste positions are generated once per scheduled day and persisted in `world.wasteByClientId[clientId]`.
-- Uncollected waste persists between visits and across days; each scheduled visit adds **12–16 piles per dog per client** (e.g., `12–16` for 1 dog, `24–32` for 2 dogs, `36–48` for 3 dogs), capped safely by yard size and available walkable space without erasing overlooked waste.
+- Waste positions for the full day's visit are rolled in one shot, the moment the player enters that client's yard (never topped up incrementally mid-visit), and persisted in `world.wasteByClientId[clientId]`.
+- Uncollected waste persists between visits and across days; each scheduled visit adds **12–16 piles per dog per client** (e.g., `12–16` for 1 dog, `24–32` for 2 dogs, `36–48` for 3 dogs). A client's yard grid is sized at generation time to comfortably fit that worst-case roll for their dog count (`getEffectiveYardDims`) — a 2–3 dog client never gets a yard too small to physically hold their own daily waste.
+- Each client's yard remembers every tile that has ever hosted a pile (`client.usedWasteTiles`). New waste strongly prefers tiles that have never been used before, only falling back to a previously-used (and currently empty) tile once the yard has genuinely run out of fresh spots — so poop doesn't keep turning up in the same places visit after visit.
 - Detection combines low-probability peripheral glances with reliable direct inspection: walking past a pile rolls terrain visibility (`Short Grass 0.75`, `Gravel 0.56`, `Rock Bed 0.52`, `Tall Grass 0.36`, `Mulch 0.34`, `Leaves 0.30`) multiplied by Manhattan distance factor (`d=0 pass-through: 0.62`, `d=1: 0.24`, `d=2: 0.09`, `d=3: 0.03`), clamped to `[0.015, 0.96]`, so peripheral walk-bys frequently miss hidden waste and make double-checking yards genuinely worthwhile. Directly clicking a tile and inspecting it spots any pile on that exact tile (`100%`).
 - Overlapping cross-hatch passes improve spotting odds naturally; stationary tapping never triggers peripheral detection rolls (only checking the exact tile underfoot), and reloading an unfinished yard never regenerates waste or re-rolls gate detection.
 - Discovered waste stays visible until scooped (`25s` per scoop, incrementing both `visit.scoopedCount` and persistent `world.careerScooped`).
@@ -61,26 +63,30 @@ All yard dimensions, pricing ranges, and modifiers are centralized in `CONFIG.ya
 - Clients whose satisfaction drops below `30` cancel service at day rollover.
 - Desktop convenience shortcuts: `Escape` closes active confirmation modals and `M` toggles retro sound mute.
 
-## 6. Working Time, Seasons & Dynamic Disposal Routing
+## 6. Working Time, Seasons & Gas-Gated Travel
 
 - Action-driven clock starting at `8:00 AM` each day (zero time passes while idle or in menus).
 - **Daily Route Variation (`CONFIG.dailyJobs`)**: Each working day schedules between **4 and 20 jobs** using a weighted distribution where **4–14 jobs account for 95% of days** and **15–20 jobs are very rare (~5% combined)**. Regular `ACTIVE` clients are rotated in first (prioritizing least recently scheduled), and any remaining slots are filled with one-day `ON_CALL` neighborhood dispatch jobs that clean up cleanly at day rollover.
 - Four rotating seasons (`Spring`, `Summer`, `Autumn`, `Winter`, `5` days per season) with distinct sunset times (`7:30 PM`, `8:45 PM`, `6:15 PM`, `5:00 PM`).
-- Travel between Office, customer properties, and disposal stops consumes distance-based time (`6m` base + `3m` per neighborhood block).
-- **Dynamic Disposal Coordinates**: Disposal stop map positions are calculated dynamically at `y = maxClientRow + 1` from active clients (never hardcoded to rows `4`/`5`), so travel time scales accurately as the client list grows.
-- Past sunset, new yards cannot be started while disposal and office return remain accessible to end the day cleanly.
+- Travel between Office, customer properties, and locations consumes distance-based time (`6m` base + `3m` per neighborhood block), plus each location's own visit time once parked.
+- **Dynamic Location Coordinates**: Location map positions are calculated dynamically at `y = maxClientRow + 1` from active clients (never hardcoded to fixed rows), so travel time scales accurately as the client list grows.
+- Driving to any location or client (or back to the Office) drains the truck's gas tank (`world.gasPct`, `CONFIG.supplies.gasDrainPerSecond`); at `0%` gas every destination except the Gas Station is blocked until the tank is topped off, and if the player can't afford even one unit of gas, the day is forced to end on the spot.
+- Past sunset, new yards cannot be started while locations and office return remain accessible to end the day cleanly.
 
-## 7. Waste Handling & Disposal
+## 7. Locations & Supplies
 
+Disposal is now menu-driven through three fixed map locations, each with its own detail screen (`openLocationScreen`), rather than a walkable mini-scene:
+
+- **Pitstop Gas & Go** (`disp-gas`, `8 min`): Toss bags in the dumpster (`$1.50 + $0.40/bag`, empties all carried bags), buy gas by the gallon or liter via a cart stepper (`+`/`-`, checkout for the running total; `CONFIG.supplies.gasPctPerGallon` tank-% per gallon, `CONFIG.supplies.gasCentsPerGallon` price), buy Coffee/Soda/Water/Snack Bar (`CONFIG.supplies.drinkOptions`, immediate one-tap purchases), and use the bathroom.
+- **QuikMart Convenience Store** (`disp-store`, `8 min`): A shopping cart for the player's inventory supplies — Bags, Gloves, and Dog Treats (`CONFIG.supplies.cartItems`, priced per unit, stepped up/down and bought together at checkout) — plus the same Coffee/Soda/Water/Snack Bar drink menu as the Gas Station.
+- **Oakridge City Park** (`disp-park`, `6 min`): Toss bags in the trash can (free, small loads up to `2` bags), use the water fountain, and use the bathroom.
+- **Region (Gas Units) setting**: A Settings-overlay toggle (`audioState.unitSystem`, `us`/`metric`) switches gas purchase display between gallons and liters (`CONFIG.supplies.litersPerGallon`) without changing the underlying tank-%-per-gallon math.
+- **Inventory supplies**: `world.bagSupply` (starting `10`) gates entering a yard, `world.gloveSupply` (starting `5`) is the glove count sold at the Store, and `world.treatSupply` (starting `3`) gates calming a dog with **Give Treat** — running out of any blocks the matching action until the player restocks at the Store.
 - Each client has a persistent `ONSITE` (`Onsite bin OK`) or `HAUL_AWAY` (`Haul-away`) preference displayed in the yard HUD.
 - Every yard spawns a clickable **trash bin** directly next to the gate. Tapping the bin walks the scooper beside it and deposits the current bucket contents into the client's bin (`visit.depositedCount = visit.scoopedCount`, `visit.usedClientTrash = true`, playing the disposal sound and emptying the bucket readout to `0`).
-- Any scooped piles still in the bucket when leaving through the gate are carried out to the truck (`ceil(carryOutCount / 12)` bags added to `world.truckBags`).
+- Any scooped piles still in the bucket when leaving through the gate are carried out to the truck (`ceil(carryOutCount / 12)` bags added to `world.truckBags`, each one drawn from `world.bagSupply`).
 - If the player drops a bag into a **Haul-away** client's personal bin anyway, `unauthorizedTrash` is queued for day-end feedback with a `65%` chance of a customer complaint (`-12` satisfaction and a complaint note).
-- Three map disposal stops:
-  - **Clover Creek Transfer**: `$2.00 + $0.50/bag`, `10 min`, empties all bags.
-  - **Gus's Bait & Compost**: Free, `16 min`, empties all bags.
-  - **Oakridge Dog Park Bin**: Free, `6 min`, small loads up to `2` bags.
-- Remaining bags persist overnight and are highlighted on the Daily Receipt.
+- Remaining truck bags persist overnight and are highlighted on the Daily Receipt.
 
 ## 8. Customer Personality & Performance History
 
