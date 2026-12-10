@@ -292,54 +292,37 @@
       justify-content: flex-end;
     }
 
-    .sound-toggle-btn {
-      display: inline-flex;
+    .mute-fab {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      background: var(--ok);
+      color: #ffffff;
+      display: flex;
       align-items: center;
-      gap: 5px;
-      min-height: 30px;
-      padding: 3px 9px;
-      border-radius: 6px;
-      border: 1.5px solid rgba(255, 255, 255, 0.38);
-      background: rgba(255, 255, 255, 0.14);
-      color: #f4faee;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1;
-      white-space: nowrap;
-      transition: background-color 0.12s ease, transform 0.1s ease;
+      justify-content: center;
+      z-index: 45;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
     }
 
-    .sound-toggle-btn:hover {
-      background: rgba(255, 255, 255, 0.24);
+    .mute-fab:active {
+      transform: scale(0.92);
     }
 
-    .sound-toggle-btn:active {
-      transform: translateY(1px);
+    .mute-fab.is-muted {
+      background: #a8c7b1;
+      color: rgba(255, 255, 255, 0.8);
     }
 
-    .sound-toggle-btn.is-muted {
-      opacity: 0.82;
-      border-color: rgba(255, 255, 255, 0.24);
-      background: rgba(0, 0, 0, 0.22);
-    }
-
-    .sound-toggle-btn.on-title {
-      min-height: 36px;
-      padding: 6px 11px;
-      border: 2px solid rgba(30, 56, 36, 0.65);
-      background: rgba(252, 250, 244, 0.86);
-      color: #1c3a25;
-      box-shadow: 0 2px 0 rgba(30, 56, 36, 0.25);
-    }
-
-    .sound-toggle-btn.on-title:hover {
-      background: rgba(255, 255, 255, 0.96);
-    }
-
-    .sound-toggle-btn.on-title.is-muted {
-      background: rgba(236, 232, 222, 0.82);
-      color: #535c53;
+    .mute-fab svg {
+      width: 20px;
+      height: 20px;
     }
 
     .notice-bar {
@@ -1379,12 +1362,6 @@
       gap: 6px;
     }
 
-    .title-hs-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
     .title-hero-main {
       margin: 4px 0 0;
       font-size: clamp(30px, 8vw, 40px);
@@ -1452,25 +1429,21 @@
 
     .title-hs-strip {
       width: 100%;
-      background: rgba(251, 248, 240, 0.9);
-      border: 2px solid rgba(45, 56, 42, 0.78);
-      border-radius: 10px;
-      padding: 6px 10px 7px;
-      box-shadow: 0 3px 0 rgba(28, 44, 26, 0.28);
-      text-align: left;
+      text-align: center;
     }
 
     .title-hs-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 5px;
+      justify-content: center;
+      gap: 5px;
+      margin-bottom: 4px;
       font-size: 11px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--ink-muted);
+      letter-spacing: 0.07em;
+      color: #2b4a33;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 7px rgba(255, 255, 255, 0.55);
     }
 
     .title-hs-row {
@@ -1481,10 +1454,7 @@
     }
 
     .title-hs-cell {
-      background: rgba(236, 230, 216, 0.72);
-      border: 1px solid rgba(154, 144, 123, 0.55);
-      border-radius: 6px;
-      padding: 5px 4px;
+      padding: 1px 2px;
     }
 
     .title-hs-val {
@@ -1493,6 +1463,7 @@
       font-weight: 800;
       color: var(--ink);
       line-height: 1.15;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 7px rgba(255, 255, 255, 0.6);
     }
 
     .title-hs-val.is-cash {
@@ -1503,6 +1474,7 @@
       font-size: 10.5px;
       color: var(--ink-muted);
       margin-top: 1px;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 6px rgba(255, 255, 255, 0.5);
     }
 
     .title-hs-empty {
@@ -1511,6 +1483,7 @@
       color: var(--ink-muted);
       line-height: 1.35;
       text-align: center;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 6px rgba(255, 255, 255, 0.5);
     }
 
     /* Retirement Card (uses desk shell) */
@@ -3451,14 +3424,14 @@
           ensureAudioContext();
           playSound('click');
         }
-        // Update toggle button in place during YARD to preserve active grid/timers cleanly
+        // Update the mute FAB in place during YARD to preserve active grid/timers cleanly
         if (world && world.ui === 'YARD' && !uiState.settingsOpen) {
-          const btn = document.getElementById('sound-toggle-btn');
+          const btn = document.getElementById('mute-fab-btn');
           if (btn) {
             btn.classList.toggle('is-muted', audioState.muted);
             btn.setAttribute('aria-pressed', audioState.muted ? 'true' : 'false');
             btn.setAttribute('aria-label', audioState.muted ? 'Sound Muted, tap to unmute' : 'Sound On, tap to mute');
-            btn.innerHTML = svgSoundIcon(audioState.muted) + '<span>' + (audioState.muted ? 'Muted' : 'Sound On') + '</span>';
+            btn.innerHTML = svgSoundIcon(audioState.muted, 20);
             return;
           }
         }
@@ -6769,10 +6742,11 @@
         );
       }
 
-      function svgSoundIcon(muted) {
+      function svgSoundIcon(muted, size) {
+        const s = size || 13;
         if (muted) {
           return (
-            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
               '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>' +
               '<line x1="22" y1="9" x2="16" y2="15"/>' +
               '<line x1="16" y1="9" x2="22" y2="15"/>' +
@@ -6780,7 +6754,7 @@
           );
         }
         return (
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
             '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>' +
             '<path d="M15.5 8.5a5 5 0 0 1 0 7"/>' +
             '<path d="M18.8 5.8a9 9 0 0 1 0 12.4"/>' +
@@ -6788,15 +6762,16 @@
         );
       }
 
-      function renderSoundToggleHtml(onTitle) {
+      // A persistent, always-tappable round button (position: fixed, paired
+      // with the settings gear) that toggles sound on/off - green with a
+      // white speaker when on, a muted washed-out green with the
+      // audio-disabled icon when off.
+      function renderMuteFabHtml() {
         const muted = audioState.muted;
-        const cls = 'sound-toggle-btn' + (onTitle ? ' on-title' : '') + (muted ? ' is-muted' : '');
-        const label = muted ? 'Muted' : 'Sound On';
         const aria = muted ? 'Sound Muted, tap to unmute' : 'Sound On, tap to mute';
         return (
-          '<button type="button" id="sound-toggle-btn" class="' + cls + '" data-action="toggle-sound" aria-pressed="' + (muted ? 'true' : 'false') + '" aria-label="' + aria + '">' +
-            svgSoundIcon(muted) +
-            '<span>' + label + '</span>' +
+          '<button type="button" id="mute-fab-btn" class="mute-fab' + (muted ? ' is-muted' : '') + '" data-action="toggle-sound" aria-pressed="' + (muted ? 'true' : 'false') + '" aria-label="' + aria + '">' +
+            svgSoundIcon(muted, 20) +
           '</button>'
         );
       }
@@ -7004,7 +6979,6 @@
             '<span>' + season + ' &middot; Day ' + world.day + holidayTag + '</span>' +
             '<div class="daylight-right">' +
               '<span id="clock-readout">' + formatClock(world.timeSeconds) + ' &middot; ' + lightText + '</span>' +
-              renderSoundToggleHtml(false) +
             '</div>' +
           '</div>'
         );
@@ -7060,11 +7034,8 @@
               '<header class="title-top-block">' +
                 '<section class="title-hs-strip" aria-label="Rolling High Score">' +
                   '<div class="title-hs-head">' +
-                    '<span class="title-hs-title">' +
-                      svgPawIcon(13, '#2f6a44') +
-                      '<span>Rolling High Score</span>' +
-                    '</span>' +
-                    renderSoundToggleHtml(true) +
+                    svgPawIcon(13, '#2f6a44') +
+                    '<span>Rolling High Score</span>' +
                   '</div>' +
                   hsBodyHtml +
                 '</section>' +
@@ -8475,6 +8446,7 @@
         }
 
         html += renderSettingsButtonHtml();
+        html += renderMuteFabHtml();
         html += renderSettingsOverlayHtml();
 
         root.innerHTML = html;
