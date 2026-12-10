@@ -2443,6 +2443,11 @@
       gap: 6px;
     }
 
+    .settings-units {
+      display: flex;
+      gap: 8px;
+    }
+
     .settings-song-row {
       display: flex;
       align-items: center;
@@ -2746,19 +2751,19 @@
             {
               id: 'disp-gas',
               name: 'Pitstop Gas & Go',
-              subtitle: 'Fuel, drinks, and a dumpster out back',
+              subtitle: 'Fuel up and toss your bags',
               costBaseCents: 150,
               costPerBagCents: 40,
               timeSeconds: 8 * 60,
               maxBags: null,
               mapX: 0,
               kind: 'GAS',
-              note: 'Backed up to the dumpster and emptied the truck clean.'
+              note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
             {
               id: 'disp-store',
-              name: 'Yard Supply Co.',
-              subtitle: 'Bags, gloves, and treats — no dumping here',
+              name: 'QuikMart Convenience Store',
+              subtitle: 'Bags, gloves, treats, snacks & drinks',
               costBaseCents: 0,
               costPerBagCents: 0,
               timeSeconds: 8 * 60,
@@ -2769,15 +2774,15 @@
             },
             {
               id: 'disp-park',
-              name: 'Oakridge Dog Park',
-              subtitle: 'Free dump, water fountain, bathroom',
+              name: 'Oakridge City Park',
+              subtitle: 'Toss your bags, water fountain, bathroom',
               costBaseCents: 0,
               costPerBagCents: 0,
               timeSeconds: 6 * 60,
               maxBags: 2,
               mapX: 0,
               kind: 'PARK',
-              note: 'Tucked the bags neatly into the park bin before the ranger strolled past.'
+              note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             }
           ]
         },
@@ -2788,10 +2793,12 @@
           startingGloveSupply: 5,
           gasDrainPerSecond: 100 / (3 * 3600),
           minGasForWarning: 20,
-          gasOptions: [
-            { id: 'gas-half', label: 'Half Tank', amount: 50, costCents: 800 },
-            { id: 'gas-full', label: 'Full Tank', amount: 100, costCents: 1500 }
-          ],
+          // Gas is sold by the gallon (or liter, per the Region setting); each
+          // gallon refills a fixed slice of the tank regardless of unit shown.
+          gasPctPerGallon: 5,
+          gasCentsPerGallon: 400,
+          gasPurchaseGallons: [1, 3, 6],
+          litersPerGallon: 3.78541,
           drinkOptions: [
             { id: 'drink-coffee', label: 'Coffee', costCents: 250, note: 'Hot, strong, and exactly what the morning needed.' },
             { id: 'drink-soda', label: 'Soda', costCents: 200, note: 'Cold, fizzy, and gone in four gulps.' },
@@ -3173,7 +3180,8 @@
         musicVolume: 1,
         sfxVolume: 1,
         musicMuted: false,
-        sfxMuted: false
+        sfxMuted: false,
+        unitSystem: 'us' // 'us' (gallons) or 'metric' (liters)
       };
 
       function loadAudioSettings() {
@@ -3186,6 +3194,7 @@
           if (typeof parsed.sfxVolume === 'number') audioState.sfxVolume = clamp(parsed.sfxVolume, 0, 1);
           if (typeof parsed.musicMuted === 'boolean') audioState.musicMuted = parsed.musicMuted;
           if (typeof parsed.sfxMuted === 'boolean') audioState.sfxMuted = parsed.sfxMuted;
+          if (parsed.unitSystem === 'us' || parsed.unitSystem === 'metric') audioState.unitSystem = parsed.unitSystem;
         } catch (err) {
           // Ignore unavailable/corrupt storage - defaults already set above
         }
@@ -3198,7 +3207,8 @@
             musicVolume: audioState.musicVolume,
             sfxVolume: audioState.sfxVolume,
             musicMuted: audioState.musicMuted,
-            sfxMuted: audioState.sfxMuted
+            sfxMuted: audioState.sfxMuted,
+            unitSystem: audioState.unitSystem
           }));
         } catch (err) {
           // Ignore unavailable storage
@@ -3517,6 +3527,13 @@
         audioState.sfxMuted = !audioState.sfxMuted;
         saveAudioSettings();
         if (!audioState.sfxMuted) playSound('click');
+        render();
+      }
+
+      function setUnitSystem(system) {
+        if (system !== 'us' && system !== 'metric') return;
+        audioState.unitSystem = system;
+        saveAudioSettings();
         render();
       }
 
@@ -4831,7 +4848,7 @@
         const bagWord = bagsToDrop === 1 ? 'bag' : 'bags';
         const feeText = feeCents > 0 ? ' for ' + formatDollars(feeCents) : ' (free)';
         uiState.routeNotice = {
-          text: disp.note + ' Dropped ' + bagsToDrop + ' ' + bagWord + feeText + ' (' + formatDuration(disp.timeSeconds) + ').',
+          text: disp.note + ' Tossed ' + bagsToDrop + ' ' + bagWord + feeText + ' (' + formatDuration(disp.timeSeconds) + ').',
           isWarn: false
         };
 
@@ -4840,35 +4857,52 @@
         render();
       }
 
-      function buyGas(optionId) {
+      // Gas is sold by the gallon/liter; each gallon tops off a fixed slice
+      // of the tank no matter which unit the Region setting displays.
+      function getGasPurchaseOptions() {
+        const isMetric = audioState.unitSystem === 'metric';
+        const unitLabel = isMetric ? 'L' : 'gal';
+        return CONFIG.supplies.gasPurchaseGallons.map(function (gallons) {
+          const displayAmount = isMetric ? gallons * CONFIG.supplies.litersPerGallon : gallons;
+          return {
+            gallons: gallons,
+            pct: gallons * CONFIG.supplies.gasPctPerGallon,
+            costCents: Math.round(gallons * CONFIG.supplies.gasCentsPerGallon),
+            label: (Math.round(displayAmount * 10) / 10) + ' ' + unitLabel
+          };
+        });
+      }
+
+      function buyGas(gallonsStr) {
         if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-gas') return;
-        const opt = CONFIG.supplies.gasOptions.filter(function (o) { return o.id === optionId; })[0];
+        const gallons = parseFloat(gallonsStr);
+        const opt = getGasPurchaseOptions().filter(function (o) { return o.gallons === gallons; })[0];
         if (!opt) return;
 
         if (opt.costCents > world.cashCents) {
-          const cheapest = Math.min.apply(null, CONFIG.supplies.gasOptions.map(function (o) { return o.costCents; }));
+          const cheapest = Math.min.apply(null, getGasPurchaseOptions().map(function (o) { return o.costCents; }));
           if (world.gasPct <= 0 && world.cashCents < cheapest) {
             uiState.locationScreenId = null;
             uiState.routeNotice = null;
             endDay(true);
             return;
           }
-          uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
+          uiState.routeNotice = { text: "Can't afford " + opt.label + ' of gas (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
           render();
           return;
         }
 
         advanceTime(90);
         world.cashCents -= opt.costCents;
-        world.gasPct = Math.min(100, world.gasPct + opt.amount);
-        uiState.routeNotice = { text: 'Filled up: ' + opt.label + '.', isWarn: false };
+        world.gasPct = Math.min(100, world.gasPct + opt.pct);
+        uiState.routeNotice = { text: 'Filled up ' + opt.label + ' of gas.', isWarn: false };
         saveCheckpoint();
         playSound('disposal');
         render();
       }
 
       function buyDrink(optionId) {
-        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-gas') return;
+        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-store') return;
         const opt = CONFIG.supplies.drinkOptions.filter(function (o) { return o.id === optionId; })[0];
         if (!opt) return;
         if (opt.costCents > world.cashCents) {
@@ -7083,6 +7117,13 @@
                   '<div class="settings-row-head"><span class="settings-row-label">Preview a Track</span></div>' +
                   '<div class="settings-songs">' + songRows + '</div>' +
                 '</div>' +
+                '<div class="settings-row">' +
+                  '<div class="settings-row-head"><span class="settings-row-label">Region (Gas Units)</span></div>' +
+                  '<div class="settings-units">' +
+                    '<button type="button" class="btn-pill' + (audioState.unitSystem === 'us' ? ' btn-pill-confirm' : '') + '" data-action="set-units" data-id="us">US (Gallons)</button>' +
+                    '<button type="button" class="btn-pill' + (audioState.unitSystem === 'metric' ? ' btn-pill-confirm' : '') + '" data-action="set-units" data-id="metric">Metric (Liters)</button>' +
+                  '</div>' +
+                '</div>' +
               '</div>' +
               '<div class="modal-actions">' +
                 '<button type="button" class="btn btn-primary btn-block" data-action="close-settings">Done</button>' +
@@ -7604,16 +7645,13 @@
           const dumpDisabled = world.truckBags <= 0;
           const dumpCost = calculateDisposalCost(disp, world.truckBags);
           bodyHtml += row(
-            'Dump the Truck',
+            'Toss Bags in the Dumpster',
             disp.subtitle,
             dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
-            'visit-disposal', disp.id, dumpDisabled, 'Truck empty'
+            'visit-disposal', disp.id, dumpDisabled, 'No bags to toss'
           );
-          CONFIG.supplies.gasOptions.forEach(function (opt) {
-            bodyHtml += row('Buy ' + opt.label, '+' + opt.amount + '% gas', formatDollars(opt.costCents), 'buy-gas', opt.id, false, '');
-          });
-          CONFIG.supplies.drinkOptions.forEach(function (opt) {
-            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+          getGasPurchaseOptions().forEach(function (opt) {
+            bodyHtml += row('Buy ' + opt.label + ' of Gas', '+' + Math.round(opt.pct) + '% tank', formatDollars(opt.costCents), 'buy-gas', String(opt.gallons), false, '');
           });
           bodyHtml += row('Use the Bathroom', 'Quick break', formatDuration(90), 'use-bathroom', disp.id, false, '');
         } else if (disp.kind === 'STORE') {
@@ -7621,15 +7659,18 @@
           CONFIG.supplies.storeOptions.forEach(function (opt) {
             bodyHtml += row(opt.label, null, formatDollars(opt.costCents), 'buy-store-item', opt.id, false, '');
           });
+          CONFIG.supplies.drinkOptions.forEach(function (opt) {
+            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+          });
         } else if (disp.kind === 'PARK') {
           const dumpDisabled = world.truckBags <= 0;
           const bagsToDrop = disp.maxBags ? Math.min(world.truckBags, disp.maxBags) : world.truckBags;
           const dumpCost = calculateDisposalCost(disp, bagsToDrop);
           bodyHtml += row(
-            'Dump the Truck',
+            'Toss Bags in the Trash Can',
             disp.subtitle,
             dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
-            'visit-disposal', disp.id, dumpDisabled, 'Truck empty'
+            'visit-disposal', disp.id, dumpDisabled, 'No bags to toss'
           );
           bodyHtml += row('Water Fountain', 'Free', 'Free · ' + formatDuration(60), 'use-fountain', disp.id, false, '');
           bodyHtml += row('Use the Bathroom', 'Free', 'Free · ' + formatDuration(90), 'use-bathroom', disp.id, false, '');
@@ -8895,6 +8936,10 @@
         }
         if (action === 'preview-song') {
           previewSong(target.getAttribute('data-song'));
+          return;
+        }
+        if (action === 'set-units') {
+          setUnitSystem(target.getAttribute('data-id'));
           return;
         }
         if (action === 'settings-tab') {
