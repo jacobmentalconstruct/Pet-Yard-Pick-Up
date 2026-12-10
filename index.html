@@ -2033,6 +2033,20 @@
       pointer-events: none;
     }
 
+    /* Brief outward pulse on the scooper's ring at the exact moment of a
+       scoop - starts and ends at the ring's normal resting look, so it
+       layers on top of the inline-transform-driven movement without
+       fighting it. */
+    .scooper-ring.is-pulsing {
+      animation: scoop-ring-pulse 0.4s ease-out;
+    }
+
+    @keyframes scoop-ring-pulse {
+      0% { transform: scale(0.55); opacity: 0.95; border-color: rgba(255, 245, 190, 0.9); }
+      55% { transform: scale(1.55); opacity: 0.35; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
     .scooper-actor.on-pile .scooper-svg {
       transform: translate(-22%, -26%) scale(0.8);
     }
@@ -2147,10 +2161,41 @@
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
     }
 
+    .fx-block {
+      background: #fde2e1;
+      color: #9c2b24;
+      border: 1.5px solid #c23b31;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+      animation-name: fx-shake-rise;
+    }
+
+    /* A punchier variant for the scoop +1 popup - a bigger overshoot and a
+       little rotation wiggle, so collecting a pile feels like more of a hit. */
+    .fx-bounce {
+      animation-name: fx-rise-bouncy;
+      animation-duration: 0.72s;
+    }
+
     @keyframes fx-rise {
       0% { opacity: 0; transform: translate(-50%, -20%) scale(0.75); }
       20% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); }
       100% { opacity: 0; transform: translate(-50%, -135%) scale(1); }
+    }
+
+    @keyframes fx-rise-bouncy {
+      0% { opacity: 0; transform: translate(-50%, -15%) scale(0.5) rotate(-6deg); }
+      35% { opacity: 1; transform: translate(-50%, -62%) scale(1.4) rotate(4deg); }
+      55% { transform: translate(-50%, -70%) scale(1.05) rotate(-2deg); }
+      75% { transform: translate(-50%, -95%) scale(1.15) rotate(1deg); }
+      100% { opacity: 0; transform: translate(-50%, -150%) scale(1) rotate(0deg); }
+    }
+
+    @keyframes fx-shake-rise {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.8); }
+      15% { opacity: 1; transform: translate(-54%, -45%) scale(1.05); }
+      30% { transform: translate(-46%, -48%) scale(1.05); }
+      45% { transform: translate(-52%, -50%) scale(1.02); }
+      100% { opacity: 0; transform: translate(-50%, -115%) scale(1); }
     }
 
     .terrain-legend {
@@ -2220,6 +2265,8 @@
     }
 
     .overlay-header {
+      position: relative;
+      overflow: hidden;
       padding: 13px 16px;
       background: var(--win-bar);
       color: #ffffff;
@@ -2228,6 +2275,53 @@
 
     .overlay-header.caution { background: #9a5513; }
     .overlay-header.danger { background: #962f27; }
+
+    /* Small CSS-only confetti burst for the "cash-in" moment (JOB_SUMMARY) -
+       six bits flung outward from the header's center, each with its own
+       color/trajectory, no JS particle loop needed. */
+    .confetti-burst {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .confetti-burst span {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      opacity: 0;
+      animation: confetti-fly 0.85s ease-out forwards;
+    }
+
+    .confetti-burst span:nth-child(1) { background: #fbbf24; animation-delay: 0s;    --tx: -58px; --ty: -34px; --rot: -70deg; }
+    .confetti-burst span:nth-child(2) { background: #60a5fa; animation-delay: 0.03s; --tx: -26px; --ty: -48px; --rot: 45deg; }
+    .confetti-burst span:nth-child(3) { background: #f472b6; animation-delay: 0.06s; --tx: 10px;  --ty: -52px; --rot: -30deg; }
+    .confetti-burst span:nth-child(4) { background: #4ade80; animation-delay: 0.02s; --tx: 44px;  --ty: -44px; --rot: 60deg; }
+    .confetti-burst span:nth-child(5) { background: #f87171; animation-delay: 0.08s; --tx: 62px;  --ty: -18px; --rot: -45deg; }
+    .confetti-burst span:nth-child(6) { background: #a78bfa; animation-delay: 0.04s; --tx: -44px; --ty: -12px; --rot: 80deg; }
+
+    @keyframes confetti-fly {
+      0% { opacity: 0; transform: translate(-50%, -50%) translate(0, 0) rotate(0deg) scale(0.6); }
+      15% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1); }
+    }
+
+    /* Payment amounts bounce in with a little overshoot for the cash-in beat. */
+    .cash-pop {
+      display: inline-block;
+      animation: cash-pop 0.5s cubic-bezier(.34, 1.56, .64, 1) both;
+    }
+
+    .cash-pop-delay { animation-delay: 0.12s; }
+
+    @keyframes cash-pop {
+      0% { opacity: 0; transform: scale(0.3); }
+      60% { opacity: 1; transform: scale(1.25); }
+      100% { opacity: 1; transform: scale(1); }
+    }
 
     .overlay-kicker {
       font-family: var(--font-mono);
@@ -2376,7 +2470,19 @@
         sounds: {
           masterGain: 0.22,
           dogBarkMoveChance: 0.15,
-          dogBarkCooldownMs: 6000
+          dogBarkCooldownMs: 6000,
+          dogBlockBarkCooldownMs: 1400
+        },
+
+        // Personality tuning for the live yard dog - WANDER dogs read as chill
+        // (they idle, rarely cross your path), FOLLOW dogs read as pesky
+        // (they crowd you and linger in the way, needing a treat to settle).
+        dogBehavior: {
+          wanderIdleChance: 0.35,
+          wanderSeekChance: 0.15,
+          wanderBarkMult: 0.45,
+          followSidestepChance: 0.8,
+          followBarkMult: 1.4
         },
 
         // Rebalanced yard dimensions across 4 yard-size categories + preserved service base rate ranges (cents)
@@ -2804,6 +2910,7 @@
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
+        dogBlockNoticeAtMs: null, // guards the dog-blocked notice's auto-clear timeout against a newer notice replacing it
         fxList: [],
         fxSeq: 1,
         renderedYardKey: null,
@@ -2836,6 +2943,14 @@
         dogBark: [
           { type: 'square', freq: 470, endFreq: 190, delay: 0, dur: 0.095, vol: 0.24 },
           { type: 'triangle', freq: 330, endFreq: 138, delay: 0.008, dur: 0.09, vol: 0.24 }
+        ],
+        // A sharper, insistent double "arf-arf" for when the dog actually gets
+        // underfoot and blocks your path - two quick square-wave pulses with a
+        // fast downward pitch sweep, in the spirit of an old sound-chip bark
+        // (original synth, not sampled from anywhere).
+        dogBarkBlock: [
+          { type: 'square', freq: 660, endFreq: 250, delay: 0, dur: 0.075, vol: 0.27 },
+          { type: 'square', freq: 660, endFreq: 250, delay: 0.1, dur: 0.075, vol: 0.26 }
         ],
         dogTreat: [
           { type: 'triangle', freq: 523, delay: 0, dur: 0.07, vol: 0.24 },
@@ -2879,7 +2994,8 @@
       const audioState = {
         ctx: null,
         muted: false,
-        lastDogBarkMs: 0
+        lastDogBarkMs: 0,
+        lastDogBlockBarkMs: 0
       };
 
       function loadSoundMutedPreference() {
@@ -2963,6 +3079,17 @@
         }
         audioState.lastDogBarkMs = now;
         return playSound('dogBark');
+      }
+
+      // The sharper "blocking" bark gets its own short cooldown, separate from
+      // the ambient wander bark, so it stays responsive right when the dog
+      // actually gets in your way instead of fighting the longer idle cooldown.
+      function playDogBlockBark() {
+        if (audioState.muted) return false;
+        const now = Date.now();
+        if (now - audioState.lastDogBlockBarkMs < CONFIG.sounds.dogBlockBarkCooldownMs) return false;
+        audioState.lastDogBlockBarkMs = now;
+        return playSound('dogBarkBlock');
       }
 
       function toggleSoundMuted() {
@@ -4290,10 +4417,34 @@
         return null;
       }
 
+      // Fired whenever the dog's presence actually interrupts player movement
+      // (not a plain tap on the dog itself - that's always a treat). Gives a
+      // clear "the dog did that" beat - a sharper bark, an on-tile callout,
+      // and a brief notice nudging the player toward the treat as the fix -
+      // so getting blocked reads as a real, understandable obstacle rather
+      // than movement just silently failing.
+      function triggerDogBlockFeedback(visit) {
+        const dog = visit && visit.dog;
+        if (!dog || dog.calmed) return;
+        playDogBlockBark();
+        spawnYardEffect(dog.x, dog.y, dog.name + ' is in the way!', 'block');
+        if (uiState.binArmed || uiState.lastDeposit) return;
+        uiState.yardNotice = dog.name + ' keeps getting underfoot - try a treat!';
+        const noticeAtMs = Date.now();
+        uiState.dogBlockNoticeAtMs = noticeAtMs;
+        setTimeout(function () {
+          if (uiState.dogBlockNoticeAtMs === noticeAtMs && !uiState.binArmed && !uiState.lastDeposit) {
+            uiState.yardNotice = null;
+            if (world.ui === 'YARD') render();
+          }
+        }, 2600);
+      }
+
       function stepYardDog(visit, yard) {
         if (!visit || !yard || visit.status !== 'IN_PROGRESS') return false;
         const dog = visit.dog;
         if (!dog || dog.calmed) return false;
+        const beh = CONFIG.dogBehavior;
 
         const neighbors = getCardinalNeighbors(yard.width, yard.height, dog.x, dog.y).filter(function (n) {
           if (n.x === yard.gate.x && n.y === yard.gate.y) return false;
@@ -4304,7 +4455,10 @@
         if (neighbors.length === 0) return false;
 
         let chosen = null;
+        let barkChanceMult = 1;
+
         if (dog.personality === 'FOLLOW' && visit.scooper) {
+          barkChanceMult = beh.followBarkMult;
           const sx = visit.scooper.x;
           const sy = visit.scooper.y;
           const curDist = Math.abs(dog.x - sx) + Math.abs(dog.y - sy);
@@ -4319,14 +4473,39 @@
               bestList.push(neighbors[i]);
             }
           }
-          // Crowd toward scooper; if already adjacent, occasionally sidestep to stay playfully in the way
-          if (bestDist < curDist || (curDist === 1 && bestList.length > 0 && Math.random() < 0.65)) {
+          // Pesky: crowd toward the scooper, and once adjacent, keep lingering
+          // or sidestepping to stay underfoot rather than wandering off.
+          if (bestDist < curDist || (curDist === 1 && bestList.length > 0 && Math.random() < beh.followSidestepChance)) {
             chosen = pickRandom(bestList);
           } else if (bestList.length > 0 && curDist > 1) {
             chosen = pickRandom(bestList);
           }
         } else {
-          chosen = pickRandom(neighbors);
+          barkChanceMult = beh.wanderBarkMult;
+          // Chill: often just sits put, and otherwise mostly wanders at
+          // random - only rarely drifting toward the player out of curiosity,
+          // and never crowding or lingering the way a FOLLOW dog does.
+          if (Math.random() < beh.wanderIdleChance) {
+            return false;
+          }
+          if (visit.scooper && Math.random() < beh.wanderSeekChance) {
+            const sx = visit.scooper.x;
+            const sy = visit.scooper.y;
+            let bestDist = Infinity;
+            let bestList = [];
+            for (let i = 0; i < neighbors.length; i++) {
+              const d = Math.abs(neighbors[i].x - sx) + Math.abs(neighbors[i].y - sy);
+              if (d < bestDist) {
+                bestDist = d;
+                bestList = [neighbors[i]];
+              } else if (d === bestDist) {
+                bestList.push(neighbors[i]);
+              }
+            }
+            chosen = pickRandom(bestList);
+          } else {
+            chosen = pickRandom(neighbors);
+          }
         }
 
         if (!chosen) return false;
@@ -4338,10 +4517,11 @@
         if (uiState.isMoving && uiState.nextPathStep && uiState.nextPathStep.x === dog.x && uiState.nextPathStep.y === dog.y) {
           cancelMovementTimer();
           saveCheckpoint();
+          triggerDogBlockFeedback(visit);
         }
 
         syncYardDom([]);
-        if (!dog.calmed && Math.random() < CONFIG.sounds.dogBarkMoveChance) {
+        if (!dog.calmed && Math.random() < CONFIG.sounds.dogBarkMoveChance * barkChanceMult) {
           playDogBark(false);
         }
         return true;
@@ -4938,6 +5118,7 @@
           if (visit.dog && !visit.dog.calmed && visit.dog.x === step.x && visit.dog.y === step.y) {
             cancelMovementTimer();
             saveCheckpoint();
+            triggerDogBlockFeedback(visit);
             syncYardDom([]);
             return;
           }
@@ -5017,10 +5198,24 @@
 
           spawnYardEffect(removed.x, removed.y, '+1', 'scoop');
           playSound('scoop');
+          pulseScooperRing();
           saveCheckpoint();
           syncYardDom([]);
           // Player-controlled completion: never auto-finish!
         });
+      }
+
+      // Brief outward ring pulse on the scooper at the moment of a scoop -
+      // purely cosmetic, so it's fine to just no-op if the element isn't
+      // currently in the DOM for any reason.
+      function pulseScooperRing() {
+        const ring = document.querySelector('#scooper-actor .scooper-ring');
+        if (!ring) return;
+        ring.classList.remove('is-pulsing');
+        // Force reflow so re-adding the class restarts the animation even if
+        // it's still mid-pulse from a very fast double-scoop.
+        void ring.offsetWidth;
+        ring.classList.add('is-pulsing');
       }
 
       function giveDogTreat() {
@@ -7329,8 +7524,8 @@
           const leftPct = ((fx.x + 0.5) / yard.width) * 100;
           const topPct = ((fx.y + 0.5) / yard.height) * 100;
           const cls = fx.kind === 'scoop'
-            ? 'fx-pop fx-scoop'
-            : (fx.kind === 'treat' ? 'fx-pop fx-treat' : 'fx-pop fx-spot');
+            ? 'fx-pop fx-scoop fx-bounce'
+            : (fx.kind === 'treat' ? 'fx-pop fx-treat' : (fx.kind === 'block' ? 'fx-pop fx-block' : 'fx-pop fx-spot'));
           return '<div class="' + cls + '" style="left:' + leftPct + '%; top:' + topPct + '%;">' + escapeHtml(fx.text) + '</div>';
         }).join('');
       }
@@ -7484,13 +7679,18 @@
         }
 
         const tipRow = s.tipCents > 0
-          ? '<tr><th>' + (s.tipReason === 'birthday' ? 'Pup Birthday Tip!' : 'Holiday Thank-You Tip!') + '</th><td class="delta-pos">+' + formatDollars(s.tipCents) + '</td></tr>'
+          ? '<tr><th>' + (s.tipReason === 'birthday' ? 'Pup Birthday Tip!' : 'Holiday Thank-You Tip!') + '</th><td class="delta-pos"><span class="cash-pop cash-pop-delay">+' + formatDollars(s.tipCents) + '</span></td></tr>'
           : '';
+
+        const confettiHtml = '<div class="confetti-burst" aria-hidden="true">' +
+          '<span></span><span></span><span></span><span></span><span></span><span></span>' +
+          '</div>';
 
         return (
           '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="job-summary-title">' +
             '<div class="overlay-card">' +
               '<div class="overlay-header">' +
+                confettiHtml +
                 '<div class="overlay-kicker">Visit Completed</div>' +
                 '<h2 id="job-summary-title" class="overlay-title">' + escapeHtml(client.name) + '</h2>' +
               '</div>' +
@@ -7500,7 +7700,7 @@
                   '<tr><th>Footsteps Taken</th><td>' + s.footsteps + '</td></tr>' +
                   '<tr><th>Time in Yard</th><td>' + formatDuration(s.timeSpentSeconds) + '</td></tr>' +
                   '<tr><th>Waste Handling</th><td>' + disposalText + '</td></tr>' +
-                  '<tr><th>Service Rate Paid</th><td class="delta-pos">' + formatDollars(s.payCents) + '</td></tr>' +
+                  '<tr><th>Service Rate Paid</th><td class="delta-pos"><span class="cash-pop">' + formatDollars(s.payCents) + '</span></td></tr>' +
                   tipRow +
                 '</table>' +
               '</div>' +
