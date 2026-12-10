@@ -4,3 +4,6 @@ android/build/
 android/.gradle/
 *.log
 
+# Release signing keystore and its passwords - never commit these.
+secrets/
+
