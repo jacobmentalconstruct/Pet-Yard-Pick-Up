@@ -1364,7 +1364,7 @@
     }
 
     .title-hero-main {
-      margin: 4px 0 0;
+      margin: 0;
       font-size: clamp(36px, 11vw, 52px);
       line-height: 1.05;
       font-weight: 900;
@@ -1373,6 +1373,7 @@
       text-shadow:
         0 2px 0 rgba(255, 255, 255, 0.92),
         0 4px 12px rgba(255, 255, 255, 0.65);
+      white-space: nowrap;
     }
 
     .title-hero-slogan {
@@ -1386,37 +1387,32 @@
         0 2px 8px rgba(255, 255, 255, 0.72);
     }
 
-    /* Each piece (dog, "Pet Yard", "Pick-Up") is positioned independently
-       within this box, the way they'd sit as separate layers in
-       Illustrator, rather than flowing as one stacked text block. */
+    /* "Pick-Up" + the dog form a bottom row, sized/centered together;
+       "Pet Yard" sits above, resized to fit that row's width - each
+       piece tuned independently, the way they'd sit as separate layers
+       in Illustrator. */
     .title-mark {
-      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       width: 100%;
-      max-width: 320px;
-      min-height: clamp(104px, 29vw, 150px);
-    }
-
-    .title-hero-line {
-      position: absolute;
-      display: block;
-      white-space: nowrap;
     }
 
     .title-hero-line1 {
-      left: 34%;
-      top: 2%;
+      font-size: clamp(27px, 8.3vw, 39px);
     }
 
-    .title-hero-line2 {
-      left: 30%;
-      top: 48%;
+    .title-mark-row2 {
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .title-mark-dog {
-      position: absolute;
-      left: -2%;
-      top: 8%;
-      width: 32%;
+      position: relative;
+      z-index: 1;
+      width: clamp(66px, 23vw, 96px);
+      margin-right: -5%;
       filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55));
     }
 
@@ -1424,6 +1420,27 @@
       display: block;
       width: 100%;
       height: auto;
+    }
+
+    .title-hero-line2 {
+      font-size: clamp(36px, 11vw, 52px);
+      line-height: 1.05;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: #163822;
+      text-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.92),
+        0 4px 12px rgba(255, 255, 255, 0.65);
+      white-space: nowrap;
+    }
+
+    .title-mark-rule {
+      width: 58%;
+      max-width: 210px;
+      border: none;
+      border-top: 3px solid #2c352c;
+      margin: 5px 0 2px;
+      opacity: 0.85;
     }
 
     .title-scene-spacer {
@@ -7075,12 +7092,13 @@
             '<div class="title-overlay">' +
               '<header class="title-top-block">' +
                 '<div class="title-mark">' +
-                  '<div class="title-mark-dog">' + svgLogoDog() + '</div>' +
-                  '<h1 class="title-hero-main">' +
-                    '<span class="title-hero-line title-hero-line1">Pet Yard</span>' +
-                    '<span class="title-hero-line title-hero-line2">Pick-Up</span>' +
-                  '</h1>' +
+                  '<h1 class="title-hero-main title-hero-line1">Pet Yard</h1>' +
+                  '<div class="title-mark-row2">' +
+                    '<div class="title-mark-dog">' + svgLogoDog() + '</div>' +
+                    '<span class="title-hero-line2">Pick-Up</span>' +
+                  '</div>' +
                 '</div>' +
+                '<hr class="title-mark-rule">' +
                 '<p class="title-hero-slogan">We Do Doggy Doo-Doo So You Don\'t Have To</p>' +
               '</header>' +
               '<div class="title-scene-spacer" aria-hidden="true"></div>' +
