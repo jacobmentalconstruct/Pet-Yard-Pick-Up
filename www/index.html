@@ -3092,9 +3092,150 @@
         return playSound('dogBarkBlock');
       }
 
+      /* =====================================================================
+         2C. PROCEDURAL MUSIC ENGINE (CODE-DEFINED, NES-STYLE LOOPING TRACKS)
+         A tiny lookahead scheduler: a cheap setInterval "clock" peeks ahead
+         and schedules real oscillators against the browser's own audio
+         clock (ctx.currentTime), so playback stays sample-accurate instead
+         of drifting the way naive setTimeout-per-note playback would.
+         ===================================================================== */
+
+      // Equal-temperament note name -> frequency (e.g. 'C4', 'A#3', 'Db5').
+      // Computed, not hardcoded, so transposing a whole song is one change.
+      const NOTE_SEMITONE = {
+        C: -9, 'C#': -8, Db: -8, D: -7, 'D#': -6, Eb: -6, E: -5, F: -4,
+        'F#': -3, Gb: -3, G: -2, 'G#': -1, Ab: -1, A: 0, 'A#': 1, Bb: 1, B: 2
+      };
+      function noteToFreq(note) {
+        if (!note) return 0;
+        const m = /^([A-G][#b]?)(\d)$/.exec(note);
+        if (!m) return 0;
+        const semitone = NOTE_SEMITONE[m[1]];
+        if (typeof semitone !== 'number') return 0;
+        const octave = parseInt(m[2], 10);
+        return 440 * Math.pow(2, (semitone + (octave - 4) * 12) / 12);
+      }
+
+      // Each song is plain data: a fixed-length step grid (one slot per
+      // 8th-note) per voice. null = rest. Loops forever once started. Easy
+      // to hand-edit, remix, or replace without touching the engine at all.
+      const MUSIC_SONGS = {
+        title: {
+          bpm: 132,
+          stepsPerBeat: 2,
+          lead: [
+            'C5', null, 'E5', 'G5', 'A5', null, 'G5', null, 'E5', null, 'D5', 'E5', 'C5', null, null, null,
+            'C5', null, 'E5', 'G5', 'A5', null, 'G5', 'A5', 'B5', null, 'G5', null, 'C6', null, null, null
+          ],
+          bass: [
+            'C3', null, null, null, 'G2', null, null, null, 'A2', null, null, null, 'G2', null, null, null,
+            'C3', null, null, null, 'G2', null, null, null, 'F2', null, null, null, 'G2', null, null, null
+          ]
+        },
+        gameplay: {
+          bpm: 104,
+          stepsPerBeat: 2,
+          lead: [
+            'E4', null, null, 'G4', null, null, 'A4', null, 'G4', null, null, 'E4', null, null, null, null,
+            'D4', null, null, 'F4', null, null, 'G4', null, 'E4', null, null, 'D4', null, null, null, null
+          ],
+          bass: [
+            'A2', null, null, null, null, null, 'E2', null, 'F2', null, null, null, null, null, 'E2', null,
+            'D2', null, null, null, null, null, 'A2', null, 'G2', null, null, null, null, null, 'E2', null
+          ]
+        }
+      };
+
+      const musicState = {
+        currentSongKey: null,
+        timerId: null,
+        nextStepTime: 0,
+        stepIdx: 0
+      };
+
+      const MUSIC_SCHEDULE_AHEAD_SEC = 0.12;
+      const MUSIC_MAX_CATCHUP_SEC = 0.5; // avoid a flood of "overdue" notes after a long suspend
+      const MUSIC_TICK_MS = 25;
+      const MUSIC_LEAD_VOL = 0.05;
+      const MUSIC_BASS_VOL = 0.055;
+
+      function playMusicNote(ctx, freq, type, startTime, dur, vol) {
+        if (!freq) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+        const peak = Math.max(0.0005, vol * CONFIG.sounds.masterGain);
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(peak, startTime + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.02);
+      }
+
+      function musicTick() {
+        if (!musicState.currentSongKey) return;
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const song = MUSIC_SONGS[musicState.currentSongKey];
+        if (!song) return;
+        const stepDur = (60 / song.bpm) / song.stepsPerBeat;
+        const noteDur = stepDur * 0.92;
+
+        // If we've been suspended/backgrounded a while, don't dump a flood
+        // of "overdue" notes all at once - just resume cleanly from now.
+        if (musicState.nextStepTime < ctx.currentTime - MUSIC_MAX_CATCHUP_SEC) {
+          musicState.nextStepTime = ctx.currentTime + 0.05;
+        }
+
+        while (musicState.nextStepTime < ctx.currentTime + MUSIC_SCHEDULE_AHEAD_SEC) {
+          const leadNote = song.lead[musicState.stepIdx % song.lead.length];
+          const bassNote = song.bass[musicState.stepIdx % song.bass.length];
+          playMusicNote(ctx, noteToFreq(leadNote), 'square', musicState.nextStepTime, noteDur, MUSIC_LEAD_VOL);
+          playMusicNote(ctx, noteToFreq(bassNote), 'triangle', musicState.nextStepTime, noteDur, MUSIC_BASS_VOL);
+          musicState.nextStepTime += stepDur;
+          musicState.stepIdx += 1;
+        }
+      }
+
+      function playMusic(songKey) {
+        if (musicState.currentSongKey === songKey) return;
+        stopMusic();
+        if (!MUSIC_SONGS[songKey]) return;
+        musicState.currentSongKey = songKey;
+        musicState.stepIdx = 0;
+        const ctx = ensureAudioContext();
+        musicState.nextStepTime = (ctx ? ctx.currentTime : 0) + 0.05;
+        musicState.timerId = setInterval(musicTick, MUSIC_TICK_MS);
+      }
+
+      function stopMusic() {
+        if (musicState.timerId !== null) {
+          clearInterval(musicState.timerId);
+          musicState.timerId = null;
+        }
+        musicState.currentSongKey = null;
+      }
+
+      // Called on every screen render plus directly from the mute toggle (the
+      // YARD screen's toggle button update bypasses a full render). Safe to
+      // call constantly - playMusic() no-ops if the right song already
+      // plays, and this never restarts a song just because the screen
+      // re-rendered.
+      function updateMusicForScreen(ui) {
+        if (audioState.muted || !ui) {
+          stopMusic();
+          return;
+        }
+        playMusic(ui === 'TITLE' || ui === 'RETIRED' ? 'title' : 'gameplay');
+      }
+
       function toggleSoundMuted() {
         audioState.muted = !audioState.muted;
         saveSoundMutedPreference(audioState.muted);
+        updateMusicForScreen(world ? world.ui : null);
         if (!audioState.muted) {
           ensureAudioContext();
           playSound('click');
@@ -7957,6 +8098,7 @@
         if (root.classList) {
           root.classList.toggle('is-title-mode', world.ui === 'TITLE');
         }
+        updateMusicForScreen(world.ui);
 
         let html = '';
         if (world.ui === 'TITLE') {
