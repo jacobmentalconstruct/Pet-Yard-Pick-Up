@@ -3753,6 +3753,7 @@
           disposalPref: disposalPref,
           birthdayDay: randomInt(1, CONFIG.events.birthdayCycleDays),
           lastWasteDay: 0,
+          usedWasteTiles: [],
           lastScheduledDay: 0,
           mapPos: mapPos,
           paletteIndex: paletteIndex
@@ -3789,10 +3790,33 @@
         return out;
       }
 
+      // Worst-case daily waste for this many dogs, plus headroom, as a floor
+      // on walkable tiles - independent of any particular grid's own total,
+      // so it can drive how big the grid needs to BE, not just validate one
+      // that's already fixed.
+      function getMinWasteWalkableTiles(dogs) {
+        const worstCasePiles = (dogs || 1) * CONFIG.waste.pilesPerDogMax;
+        return worstCasePiles + 8;
+      }
+
       function getRequiredWalkableForYard(w, h, dogs) {
         const total = w * h;
         const proportional = Math.floor(total * 0.45);
-        return Math.max(16, Math.min(Math.floor(total * 0.55), Math.max((dogs || 1) * 4 + 12, proportional)));
+        return Math.max(16, Math.min(Math.floor(total * 0.55), Math.max(getMinWasteWalkableTiles(dogs), proportional)));
+      }
+
+      // The named yardSize category drives pricing and the base grid, but a
+      // high dog count can need more physical room than that category's
+      // default footprint comfortably holds. Scale the actual grid up (never
+      // down) so the yard can always fit its own worst-case waste roll.
+      function getEffectiveYardDims(spec, dogs) {
+        // Walkable space ends up roughly 45% of the grid once house, fence,
+        // gate and landscaping are carved out; size for that so there's
+        // always enough room, even on a tight layout.
+        const requiredTotal = Math.ceil(getMinWasteWalkableTiles(dogs) / 0.45);
+        let side = Math.max(spec.width, spec.height);
+        while (side * side < requiredTotal) side += 2;
+        return { width: Math.max(spec.width, side), height: Math.max(spec.height, side) };
       }
 
       function applyYardCutout(tiles, width, height, houseRect) {
@@ -4106,8 +4130,9 @@
 
       function generateYardBlueprint(client) {
         const spec = CONFIG.yardSizes[client.yardSize] || CONFIG.yardSizes.Small;
-        const w = spec.width;
-        const h = spec.height;
+        const effectiveDims = getEffectiveYardDims(spec, client.dogs);
+        const w = effectiveDims.width;
+        const h = effectiveDims.height;
         const preset = CONFIG.generation.difficultyPresets[client.difficulty] || CONFIG.generation.difficultyPresets.Medium;
         const minWalkable = getRequiredWalkableForYard(w, h, client.dogs);
         const archetypes = w >= 10
@@ -4331,25 +4356,40 @@
         return buildFallbackYardBlueprint(client);
       }
 
-      // Adds fresh service-visit waste ONCE per day (12-16 piles per dog) without erasing prior uncollected waste
+      // Spawns this visit's full set of waste positions in one shot, the
+      // moment the client is entered for the day (never incrementally
+      // topped up mid-visit). Prefers tiles this client's yard has never
+      // used before, so poop doesn't keep turning up in the same spots
+      // visit after visit; only reuses a past spot if the yard has
+      // genuinely run out of fresh ones.
       function replenishWasteForClientDay(client) {
         if (client.lastWasteDay === world.day) return;
         const yard = ensureYardForClient(client);
         if (!Array.isArray(world.wasteByClientId[client.id])) {
           world.wasteByClientId[client.id] = [];
         }
+        if (!Array.isArray(client.usedWasteTiles)) {
+          client.usedWasteTiles = [];
+        }
         const existing = world.wasteByClientId[client.id];
         const occupied = new Set(existing.map(function (p) { return p.x + ',' + p.y; }));
+        const everUsed = new Set(client.usedWasteTiles);
 
         let totalWalkable = 0;
-        const eligible = [];
+        const fresh = [];
+        const reusable = [];
         for (let y = 0; y < yard.height; y++) {
           for (let x = 0; x < yard.width; x++) {
             if (yard.tiles[tileIndex(yard.width, x, y)].category !== 'WALKABLE') continue;
             totalWalkable++;
             if (x === yard.gate.x && y === yard.gate.y) continue;
             if (occupied.has(x + ',' + y)) continue;
-            eligible.push({ x: x, y: y });
+            const key = x + ',' + y;
+            if (everUsed.has(key)) {
+              reusable.push({ x: x, y: y });
+            } else {
+              fresh.push({ x: x, y: y });
+            }
           }
         }
 
@@ -4364,8 +4404,11 @@
         for (let d = 0; d < client.dogs; d++) {
           rolledFresh += rollDailyWasteCountForDog();
         }
-        const toAdd = Math.min(rolledFresh, roomLeft, eligible.length);
-        const chosen = shuffleArray(eligible).slice(0, toAdd);
+        const toAdd = Math.min(rolledFresh, roomLeft, fresh.length + reusable.length);
+        const chosen = shuffleArray(fresh).slice(0, toAdd);
+        if (chosen.length < toAdd) {
+          chosen.push.apply(chosen, shuffleArray(reusable).slice(0, toAdd - chosen.length));
+        }
 
         for (let i = 0; i < chosen.length; i++) {
           const id = 'w-' + world.nextWasteSeq;
@@ -4377,6 +4420,11 @@
             discovered: false,
             createdDay: world.day
           });
+          const key = chosen[i].x + ',' + chosen[i].y;
+          if (!everUsed.has(key)) {
+            everUsed.add(key);
+            client.usedWasteTiles.push(key);
+          }
         }
         client.lastWasteDay = world.day;
       }
@@ -4396,6 +4444,7 @@
             disposalPref: 'ONSITE',
             birthdayDay: 3,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 0, y: 0 },
             paletteIndex: 0
           },
@@ -4412,6 +4461,7 @@
             disposalPref: 'HAUL_AWAY',
             birthdayDay: 7,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 1, y: 0 },
             paletteIndex: 1
           },
@@ -4428,6 +4478,7 @@
             disposalPref: 'HAUL_AWAY',
             birthdayDay: 5,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 0, y: 1 },
             paletteIndex: 3
           },
@@ -4444,6 +4495,7 @@
             disposalPref: 'ONSITE',
             birthdayDay: 10,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 1, y: 1 },
             paletteIndex: 2
           },
@@ -4460,6 +4512,7 @@
             disposalPref: 'HAUL_AWAY',
             birthdayDay: 2,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 0, y: 2 },
             paletteIndex: 5
           },
@@ -4476,6 +4529,7 @@
             disposalPref: 'ONSITE',
             birthdayDay: 8,
             lastWasteDay: 0,
+            usedWasteTiles: [],
             mapPos: { x: 1, y: 2 },
             paletteIndex: 4
           }
@@ -6644,6 +6698,7 @@
               : (i % 2 === 0 ? 'ONSITE' : 'HAUL_AWAY'),
             birthdayDay: Number.isInteger(c.birthdayDay) ? c.birthdayDay : ((i * 3) % CONFIG.events.birthdayCycleDays) + 1,
             lastWasteDay: Number.isInteger(c.lastWasteDay) ? c.lastWasteDay : 0,
+            usedWasteTiles: Array.isArray(c.usedWasteTiles) ? c.usedWasteTiles.filter(function (t) { return typeof t === 'string'; }) : [],
             lastScheduledDay: Number.isInteger(c.lastScheduledDay) ? c.lastScheduledDay : 0,
             mapPos: { x: c.mapPos.x, y: c.mapPos.y },
             paletteIndex: Number.isInteger(c.paletteIndex) ? c.paletteIndex : (i % CONFIG.housePalettes.length)
