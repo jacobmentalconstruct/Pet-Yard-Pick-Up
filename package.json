@@ -1,0 +1,17 @@
+{
+  "name": "pet-yard-pickup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pet Yard Pick-Up - cozy pet waste pickup phone game",
+  "scripts": {
+    "sync": "cap sync android",
+    "open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.4"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "appId": "com.petyardpickup.game",
+  "appName": "Pet Yard Pick-Up",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#87CEEB"
+}
