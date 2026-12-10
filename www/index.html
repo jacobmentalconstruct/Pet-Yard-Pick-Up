@@ -2323,6 +2323,134 @@
       100% { opacity: 1; transform: scale(1); }
     }
 
+    /* =========================================
+       SETTINGS: GEAR BUTTON & AUDIO PANEL
+       ========================================= */
+    .settings-fab {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      background: var(--win-bar);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 45;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+
+    .settings-fab:active {
+      transform: scale(0.92);
+    }
+
+    .settings-fab svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .settings-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 10px 16px 0;
+      background: var(--win-bar);
+    }
+
+    .settings-tab {
+      flex: 1;
+      padding: 7px 8px;
+      border: none;
+      border-radius: 7px 7px 0 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.75);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .settings-tab.is-active {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .settings-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .settings-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .settings-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .settings-row-label {
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .settings-mute-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .settings-mute-btn.is-muted {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .settings-row input[type="range"] {
+      width: 100%;
+    }
+
+    .settings-songs {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .settings-song-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .settings-song-row.is-previewing {
+      border-color: var(--ok);
+      background: #eaf5ee;
+    }
+
+    .settings-song-name {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
     .overlay-kicker {
       font-family: var(--font-mono);
       font-size: 11px;
@@ -2464,6 +2592,7 @@
           legacySaveKey: 'pet_yard_pickup_v01_checkpoint',
           highScoreKey: 'pet_yard_pickup_highscore_v1',
           mutedKey: 'pet_yard_pickup_muted_v1',
+          audioSettingsKey: 'pet_yard_pickup_audio_settings_v1',
           stateVersion: 3
         },
 
@@ -2911,6 +3040,9 @@
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
         dogBlockNoticeAtMs: null, // guards the dog-blocked notice's auto-clear timeout against a newer notice replacing it
+        settingsOpen: false,
+        settingsTab: 'audio',
+        previewSongKey: null, // which song (if any) the settings panel is currently auditioning
         fxList: [],
         fxSeq: 1,
         renderedYardKey: null,
@@ -2995,8 +3127,42 @@
         ctx: null,
         muted: false,
         lastDogBarkMs: 0,
-        lastDogBlockBarkMs: 0
+        lastDogBlockBarkMs: 0,
+        masterVolume: 1,
+        musicVolume: 1,
+        sfxVolume: 1,
+        musicMuted: false,
+        sfxMuted: false
       };
+
+      function loadAudioSettings() {
+        try {
+          const raw = window.localStorage.getItem(CONFIG.storage.audioSettingsKey);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (typeof parsed.masterVolume === 'number') audioState.masterVolume = clamp(parsed.masterVolume, 0, 1);
+          if (typeof parsed.musicVolume === 'number') audioState.musicVolume = clamp(parsed.musicVolume, 0, 1);
+          if (typeof parsed.sfxVolume === 'number') audioState.sfxVolume = clamp(parsed.sfxVolume, 0, 1);
+          if (typeof parsed.musicMuted === 'boolean') audioState.musicMuted = parsed.musicMuted;
+          if (typeof parsed.sfxMuted === 'boolean') audioState.sfxMuted = parsed.sfxMuted;
+        } catch (err) {
+          // Ignore unavailable/corrupt storage - defaults already set above
+        }
+      }
+
+      function saveAudioSettings() {
+        try {
+          window.localStorage.setItem(CONFIG.storage.audioSettingsKey, JSON.stringify({
+            masterVolume: audioState.masterVolume,
+            musicVolume: audioState.musicVolume,
+            sfxVolume: audioState.sfxVolume,
+            musicMuted: audioState.musicMuted,
+            sfxMuted: audioState.sfxMuted
+          }));
+        } catch (err) {
+          // Ignore unavailable storage
+        }
+      }
 
       function loadSoundMutedPreference() {
         try {
@@ -3034,7 +3200,7 @@
 
       function playSound(soundId) {
         triggerHaptic(soundId);
-        if (audioState.muted) return false;
+        if (audioState.muted || audioState.sfxMuted) return false;
         const notes = SOUND_TABLE[soundId];
         if (!notes || notes.length === 0) return false;
         const ctx = ensureAudioContext();
@@ -3042,7 +3208,7 @@
 
         try {
           const baseTime = ctx.currentTime;
-          const master = CONFIG.sounds.masterGain;
+          const master = CONFIG.sounds.masterGain * audioState.masterVolume * audioState.sfxVolume;
           for (let i = 0; i < notes.length; i++) {
             const n = notes[i];
             const start = baseTime + (n.delay || 0);
@@ -3143,7 +3309,29 @@
             'A2', null, null, null, null, null, 'E2', null, 'F2', null, null, null, null, null, 'E2', null,
             'D2', null, null, null, null, null, 'A2', null, 'G2', null, null, null, null, null, 'E2', null
           ]
+        },
+        // A simple take on the traditional (public-domain, centuries-old)
+        // English folk melody - plays on the Retired screen, a quieter,
+        // more reflective moment than the title/gameplay loops.
+        greensleeves: {
+          bpm: 96,
+          stepsPerBeat: 2,
+          lead: [
+            'A4', null, 'C5', null, 'D5', null, 'E5', null, 'F5', null, 'E5', null, 'D5', null, 'B4', null,
+            'G4', null, 'A4', null, 'B4', null, 'C5', null, 'D5', null, 'C5', null, 'B4', null, 'A4', null
+          ],
+          bass: [
+            'A2', null, null, null, 'E2', null, null, null, 'A2', null, null, null, 'E2', null, null, null,
+            'D2', null, null, null, 'A2', null, null, null, 'E2', null, null, null, 'A2', null, null, null
+          ]
         }
+      };
+
+      // Display names for the settings panel's song-preview list.
+      const MUSIC_SONG_NAMES = {
+        title: 'Pickup Polka',
+        gameplay: 'Route Rhythm',
+        greensleeves: 'Greensleeves'
       };
 
       const musicState = {
@@ -3165,7 +3353,7 @@
         const gain = ctx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, startTime);
-        const peak = Math.max(0.0005, vol * CONFIG.sounds.masterGain);
+        const peak = Math.max(0.0005, vol * CONFIG.sounds.masterGain * audioState.masterVolume * audioState.musicVolume);
         gain.gain.setValueAtTime(0.0001, startTime);
         gain.gain.linearRampToValueAtTime(peak, startTime + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
@@ -3219,29 +3407,52 @@
         musicState.currentSongKey = null;
       }
 
-      // Called on every screen render plus directly from the mute toggle (the
-      // YARD screen's toggle button update bypasses a full render). Safe to
-      // call constantly - playMusic() no-ops if the right song already
-      // plays, and this never restarts a song just because the screen
-      // re-rendered.
+      function screenSongKeyFor(ui) {
+        if (ui === 'TITLE') return 'title';
+        if (ui === 'RETIRED') return 'greensleeves';
+        return 'gameplay';
+      }
+
+      // Called on every screen render. Safe to call constantly - playMusic()
+      // no-ops if the right song already plays, and this never restarts a
+      // song just because the screen re-rendered.
       function updateMusicForScreen(ui) {
-        if (audioState.muted || !ui) {
+        // While the settings panel is open, a song preview owns playback -
+        // don't let an unrelated render() yank it back to the screen's
+        // normal track out from under the player. The mute toggles below
+        // manage playback directly instead of going through here, so they
+        // still work correctly while the panel is open.
+        if (uiState.settingsOpen) return;
+        if (audioState.muted || audioState.musicMuted || !ui) {
           stopMusic();
           return;
         }
-        playMusic(ui === 'TITLE' || ui === 'RETIRED' ? 'title' : 'gameplay');
+        playMusic(screenSongKeyFor(ui));
+      }
+
+      // Resumes whatever the music engine should be playing right now - the
+      // active preview if one is set, otherwise the current screen's normal
+      // track - used by the three mute toggles so they work the same
+      // whether or not the settings panel happens to be open.
+      function resumeMusicNow() {
+        if (audioState.muted || audioState.musicMuted) {
+          stopMusic();
+          return;
+        }
+        const key = uiState.previewSongKey || screenSongKeyFor(world ? world.ui : 'TITLE');
+        playMusic(key);
       }
 
       function toggleSoundMuted() {
         audioState.muted = !audioState.muted;
         saveSoundMutedPreference(audioState.muted);
-        updateMusicForScreen(world ? world.ui : null);
+        resumeMusicNow();
         if (!audioState.muted) {
           ensureAudioContext();
           playSound('click');
         }
         // Update toggle button in place during YARD to preserve active grid/timers cleanly
-        if (world && world.ui === 'YARD') {
+        if (world && world.ui === 'YARD' && !uiState.settingsOpen) {
           const btn = document.getElementById('sound-toggle-btn');
           if (btn) {
             btn.classList.toggle('is-muted', audioState.muted);
@@ -3251,6 +3462,52 @@
             return;
           }
         }
+        render();
+      }
+
+      function toggleMusicMuted() {
+        audioState.musicMuted = !audioState.musicMuted;
+        saveAudioSettings();
+        resumeMusicNow();
+        render();
+      }
+
+      function toggleSfxMuted() {
+        audioState.sfxMuted = !audioState.sfxMuted;
+        saveAudioSettings();
+        if (!audioState.sfxMuted) playSound('click');
+        render();
+      }
+
+      function setAudioVolume(category, rawValue) {
+        const v = clamp(parseFloat(rawValue), 0, 1);
+        if (Number.isNaN(v)) return;
+        if (category === 'master') audioState.masterVolume = v;
+        else if (category === 'music') audioState.musicVolume = v;
+        else if (category === 'sfx') audioState.sfxVolume = v;
+        saveAudioSettings();
+      }
+
+      function previewSong(key) {
+        if (!MUSIC_SONGS[key]) return;
+        uiState.previewSongKey = key;
+        if (!audioState.muted && !audioState.musicMuted) playMusic(key);
+        render();
+      }
+
+      function openSettings() {
+        ensureAudioContext();
+        uiState.settingsOpen = true;
+        uiState.settingsTab = 'audio';
+        uiState.previewSongKey = null;
+        playSound('click');
+        render();
+      }
+
+      function closeSettings() {
+        uiState.settingsOpen = false;
+        uiState.previewSongKey = null;
+        updateMusicForScreen(world ? world.ui : null);
         render();
       }
 
@@ -6544,6 +6801,78 @@
         );
       }
 
+      function svgGearIcon() {
+        return (
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<circle cx="12" cy="12" r="3"/>' +
+            '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
+          '</svg>'
+        );
+      }
+
+      // A persistent, always-tappable round button layered over every screen
+      // (position: fixed, so it never needs threading into each screen's own
+      // header markup) that opens the settings panel.
+      function renderSettingsButtonHtml() {
+        return (
+          '<button type="button" class="settings-fab" data-action="open-settings" aria-label="Settings">' +
+            svgGearIcon() +
+          '</button>'
+        );
+      }
+
+      function renderSettingsOverlayHtml() {
+        if (!uiState.settingsOpen) return '';
+
+        const volRow = function (label, category, volume, muted, muteAction) {
+          return (
+            '<div class="settings-row">' +
+              '<div class="settings-row-head">' +
+                '<span class="settings-row-label">' + label + '</span>' +
+                '<button type="button" class="settings-mute-btn' + (muted ? ' is-muted' : '') + '" data-action="' + muteAction + '">' + (muted ? 'Muted' : 'On') + '</button>' +
+              '</div>' +
+              '<input type="range" id="vol-' + category + '" min="0" max="1" step="0.05" value="' + volume + '" ' + (muted ? 'disabled' : '') + '>' +
+            '</div>'
+          );
+        };
+
+        const songRows = Object.keys(MUSIC_SONGS).map(function (key) {
+          const isPreviewing = uiState.previewSongKey === key;
+          return (
+            '<div class="settings-song-row' + (isPreviewing ? ' is-previewing' : '') + '">' +
+              '<span class="settings-song-name">' + escapeHtml(MUSIC_SONG_NAMES[key] || key) + '</span>' +
+              '<button type="button" class="btn-pill btn-pill-confirm" data-action="preview-song" data-song="' + key + '">' + (isPreviewing ? 'Playing' : 'Preview') + '</button>' +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">Settings</div>' +
+                '<h2 id="settings-title" class="overlay-title">Options</h2>' +
+              '</div>' +
+              '<div class="settings-tabs">' +
+                '<button type="button" class="settings-tab is-active" data-action="settings-tab" data-tab="audio">Audio</button>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                volRow('Master Volume', 'master', audioState.masterVolume, audioState.muted, 'toggle-sound') +
+                volRow('Music Volume', 'music', audioState.musicVolume, audioState.musicMuted, 'toggle-music-mute') +
+                volRow('Sound Effects', 'sfx', audioState.sfxVolume, audioState.sfxMuted, 'toggle-sfx-mute') +
+                '<div class="settings-row">' +
+                  '<div class="settings-row-head"><span class="settings-row-label">Preview a Track</span></div>' +
+                  '<div class="settings-songs">' + songRows + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="modal-actions">' +
+                '<button type="button" class="btn btn-primary btn-block" data-action="close-settings">Done</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function svgTitleIllustration() {
         return (
           '<svg viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" fill="none" role="img" aria-label="Sunny front yard with house, wooden fence, friendly dog, scoop, and green bucket">' +
@@ -8145,6 +8474,9 @@
           html += renderConfirmModalHtml();
         }
 
+        html += renderSettingsButtonHtml();
+        html += renderSettingsOverlayHtml();
+
         root.innerHTML = html;
         if (world.ui === 'YARD') {
           rebuildCellCache();
@@ -8268,6 +8600,32 @@
           return;
         }
 
+        if (action === 'open-settings') {
+          openSettings();
+          return;
+        }
+        if (action === 'close-settings') {
+          closeSettings();
+          return;
+        }
+        if (action === 'toggle-music-mute') {
+          toggleMusicMuted();
+          return;
+        }
+        if (action === 'toggle-sfx-mute') {
+          toggleSfxMuted();
+          return;
+        }
+        if (action === 'preview-song') {
+          previewSong(target.getAttribute('data-song'));
+          return;
+        }
+        if (action === 'settings-tab') {
+          // Only one tab exists today; this is a no-op placeholder so the
+          // tab button is already wired once a second tab is added.
+          return;
+        }
+
         // Play soft UI blip on standard menu/navigation buttons (actions with dedicated SFX play their own)
         if (
           action !== 'yard-tile' &&
@@ -8359,8 +8717,15 @@
       }
 
       function handleAppInput(event) {
-        if (event.target && event.target.id === 'yard-zoom-slider') {
+        const id = event.target && event.target.id;
+        if (id === 'yard-zoom-slider') {
           setYardZoom(event.target.value);
+        } else if (id === 'vol-master') {
+          setAudioVolume('master', event.target.value);
+        } else if (id === 'vol-music') {
+          setAudioVolume('music', event.target.value);
+        } else if (id === 'vol-sfx') {
+          setAudioVolume('sfx', event.target.value);
         }
       }
 
@@ -8370,6 +8735,9 @@
         if (event.key === 'Escape' && uiState.confirmModal) {
           event.preventDefault();
           dismissConfirmModal();
+        } else if (event.key === 'Escape' && uiState.settingsOpen) {
+          event.preventDefault();
+          closeSettings();
         } else if ((event.key === 'm' || event.key === 'M') && tag !== 'input' && tag !== 'textarea') {
           ensureAudioContext();
           toggleSoundMuted();
@@ -8386,6 +8754,10 @@
         if (!AppPlugin || typeof AppPlugin.addListener !== 'function') return;
         AppPlugin.addListener('backButton', function () {
           if (!world) return;
+          if (uiState.settingsOpen) {
+            closeSettings();
+            return;
+          }
           if (uiState.confirmModal) {
             dismissConfirmModal();
             return;
@@ -8450,6 +8822,7 @@
         }
 
         audioState.muted = loadSoundMutedPreference();
+        loadAudioSettings();
         uiState.highScore = loadHighScore();
 
         const loaded = loadCheckpoint();
