@@ -1386,30 +1386,36 @@
         0 2px 8px rgba(255, 255, 255, 0.72);
     }
 
+    /* Each piece (dog, "Pet Yard", "Pick-Up") is positioned independently
+       within this box, the way they'd sit as separate layers in
+       Illustrator, rather than flowing as one stacked text block. */
     .title-mark {
       position: relative;
       width: 100%;
       max-width: 320px;
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      padding-left: 26%;
+      min-height: clamp(104px, 29vw, 150px);
     }
 
     .title-hero-line {
+      position: absolute;
       display: block;
-      text-align: center;
+      white-space: nowrap;
+    }
+
+    .title-hero-line1 {
+      left: 34%;
+      top: 2%;
     }
 
     .title-hero-line2 {
-      text-align: right;
-      padding-right: 6%;
+      left: 30%;
+      top: 48%;
     }
 
     .title-mark-dog {
       position: absolute;
       left: -2%;
-      top: 2%;
+      top: 8%;
       width: 32%;
       filter: drop-shadow(0 3px 3px rgba(255, 255, 255, 0.55));
     }
@@ -7071,7 +7077,7 @@
                 '<div class="title-mark">' +
                   '<div class="title-mark-dog">' + svgLogoDog() + '</div>' +
                   '<h1 class="title-hero-main">' +
-                    '<span class="title-hero-line">Pet Yard</span>' +
+                    '<span class="title-hero-line title-hero-line1">Pet Yard</span>' +
                     '<span class="title-hero-line title-hero-line2">Pick-Up</span>' +
                   '</h1>' +
                 '</div>' +
