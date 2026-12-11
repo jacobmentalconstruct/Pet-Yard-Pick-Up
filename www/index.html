@@ -7960,7 +7960,6 @@
       function renderClientManagerHtml() {
         const active = getActiveClients();
         const leads = getLeadClients();
-        const progress = getRouteProgressSummary();
 
         let activeHtml = '';
         if (active.length === 0) {
@@ -8047,10 +8046,6 @@
             '</section>';
         }
 
-        const routeCta = progress.started && progress.done > 0
-          ? 'Return to Route (' + progress.done + '/' + progress.total + ') &rarr;'
-          : 'Hit the Route &rarr;';
-
         return (
           '<main class="office-window view-transition">' +
             '<header class="office-titlebar">' +
@@ -8089,7 +8084,6 @@
             '</div>' +
 
             '<footer class="office-footer">' +
-              '<button type="button" class="btn btn-primary btn-block" data-action="go-neighborhood">' + routeCta + '</button>' +
               '<div class="save-note-row">' +
                 '<span class="save-note">Auto-saves progress, waste &amp; vehicle bags.</span>' +
               '</div>' +
