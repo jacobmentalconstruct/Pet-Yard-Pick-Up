@@ -644,6 +644,9 @@
     .office-room-footer {
       padding: 10px 14px;
       background: var(--surface-alt);
+      border: 2px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 4px 5px 0 rgba(45, 52, 42, 0.22);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -931,6 +934,7 @@
 
     .save-note {
       font-size: 12px;
+      font-style: italic;
       color: var(--ink-muted);
       line-height: 1.35;
     }
@@ -1339,11 +1343,6 @@
       align-items: center;
       gap: 12px;
       flex-shrink: 0;
-    }
-
-    .btn-link-retire {
-      color: var(--accent);
-      font-weight: 700;
     }
 
     /* =========================================
@@ -7967,19 +7966,19 @@
               '</div>' +
 
               messagesHtml +
-
-              '<footer class="office-room-footer">' +
-                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                  '<button type="button" class="btn btn-secondary btn-compact" data-action="save-and-menu">Save &amp; Menu</button>' +
-                  '<button type="button" class="btn btn-secondary btn-compact" data-action="open-how-to-play">How to Play</button>' +
-                '</div>' +
-                '<div class="office-footer-actions">' +
-                  '<button type="button" class="btn-link btn-link-retire" data-action="request-retire">Retire</button>' +
-                  '<button type="button" class="btn-link" data-action="request-reset">Reset Save</button>' +
-                '</div>' +
-                '<span class="save-note" style="flex-basis:100%;">' + storageMsg + '</span>' +
-              '</footer>' +
             '</section>' +
+
+            '<footer class="office-room-footer">' +
+              '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-secondary btn-compact" data-action="save-and-menu">Exit</button>' +
+                '<button type="button" class="btn btn-secondary btn-compact" data-action="open-how-to-play">How to Play</button>' +
+              '</div>' +
+              '<div class="office-footer-actions">' +
+                '<button type="button" class="btn btn-secondary btn-compact" data-action="request-retire">Retire</button>' +
+                '<button type="button" class="btn btn-secondary btn-compact" data-action="request-reset">Reset Save</button>' +
+              '</div>' +
+              '<span class="save-note" style="flex-basis:100%;">' + storageMsg + '</span>' +
+            '</footer>' +
           '</main>'
         );
       }
