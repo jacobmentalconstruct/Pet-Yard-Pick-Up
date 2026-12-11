@@ -318,7 +318,7 @@
     .mute-fab {
       position: fixed;
       top: 10px;
-      left: 56px;
+      left: 102px;
       width: 38px;
       height: 38px;
       border-radius: 50%;
@@ -1878,7 +1878,7 @@
     .yard-zoom-bar {
       position: fixed;
       top: 10px;
-      left: 100px;
+      left: 146px;
       z-index: 45;
       display: flex;
       align-items: center;
@@ -2368,10 +2368,37 @@
     /* =========================================
        SETTINGS: GEAR BUTTON & AUDIO PANEL
        ========================================= */
-    .settings-fab {
+    .inventory-fab {
       position: fixed;
       top: 10px;
       left: 10px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      background: var(--win-bar);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 45;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+
+    .inventory-fab:active {
+      transform: scale(0.92);
+    }
+
+    .inventory-fab svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .settings-fab {
+      position: fixed;
+      top: 10px;
+      left: 56px;
       width: 38px;
       height: 38px;
       border-radius: 50%;
@@ -2441,13 +2468,15 @@
       justify-content: space-between;
       gap: 10px;
       width: 100%;
-      padding: 10px 0;
+      padding: 10px 8px;
       border: none;
+      border-left: 4px solid transparent;
       border-bottom: 1px solid var(--border);
       background: none;
       text-align: left;
       font-family: inherit;
       cursor: pointer;
+      transition: background-color 0.12s ease, border-left-color 0.12s ease;
     }
 
     .location-row:last-of-type {
@@ -2457,6 +2486,22 @@
     .location-row.is-disabled {
       opacity: 0.5;
       cursor: default;
+    }
+
+    /* Tap-to-add shop rows (browse view): a visible "picked" state once an
+       item has anything queued in the cart, plus a hover tint for mouse
+       play so the row reads as clickable even without a cursor pointer. */
+    button.location-row:not(.is-disabled):hover {
+      background: rgba(0, 0, 0, 0.035);
+    }
+
+    .location-row.is-in-cart {
+      background: rgba(46, 125, 50, 0.1);
+      border-left-color: var(--ok, #2e7d32);
+    }
+
+    button.location-row.is-in-cart:hover {
+      background: rgba(46, 125, 50, 0.16);
     }
 
     .location-row-label {
@@ -3232,6 +3277,7 @@
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
         dogBlockNoticeAtMs: null, // guards the dog-blocked notice's auto-clear timeout against a newer notice replacing it
         settingsOpen: false,
+        inventoryOpen: false,
         lastOverlaySignature: null, // which overlay (if any) render() last drew, so a repeat render of the same one skips its entrance animation
         settingsTab: 'audio',
         previewSongKey: null, // which song (if any) the settings panel is currently auditioning
@@ -3710,6 +3756,21 @@
         uiState.settingsOpen = false;
         uiState.previewSongKey = null;
         updateMusicForScreen(world ? world.ui : null);
+        render();
+      }
+
+      // The player's carried supplies (bags, gloves, treats) are tracked
+      // constantly but have no persistent on-screen readout - this panel
+      // is where to check them without cluttering every other screen.
+      function openInventory() {
+        if (!world) return;
+        uiState.inventoryOpen = true;
+        playSound('click');
+        render();
+      }
+
+      function closeInventory() {
+        uiState.inventoryOpen = false;
         render();
       }
 
@@ -5027,6 +5088,12 @@
       function toggleCartView() {
         if (!uiState.locationScreenId) return;
         uiState.cartViewOpen = !uiState.cartViewOpen;
+        // A notice from whatever screen the player is leaving (a drink's
+        // flavor note, a "done for today" warning) has nothing to do with
+        // the screen they're switching to, so don't carry it over. A fresh
+        // notice raised while already in cart view (e.g. "can't afford
+        // that") is untouched since it's set after this toggle.
+        uiState.routeNotice = null;
         render();
       }
 
@@ -5198,7 +5265,7 @@
         advanceTime(60);
         world.cashCents -= opt.costCents;
         world.dailySpotBuffActive = true;
-        uiState.routeNotice = { text: opt.note, isWarn: false };
+        uiState.routeNotice = { text: 'Bought a ' + opt.label + ' for ' + formatDollars(opt.costCents) + '. ' + opt.note, isWarn: false };
         saveCheckpoint();
         render();
       }
@@ -7387,6 +7454,58 @@
         );
       }
 
+      function svgBagIcon() {
+        return (
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M6 7h12l1.4 13.2a2 2 0 0 1-2 2.3H6.6a2 2 0 0 1-2-2.3L6 7z"/>' +
+            '<path d="M9 7V5a3 3 0 0 1 6 0v2"/>' +
+          '</svg>'
+        );
+      }
+
+      // A persistent, always-tappable round button (position: fixed, to the
+      // left of the settings gear) that opens a read-only panel of the
+      // player's carried supplies - they're tracked every day but have no
+      // other on-screen readout.
+      function renderInventoryButtonHtml() {
+        if (!world || world.ui === 'TITLE' || world.ui === 'RETIRED') return '';
+        return (
+          '<button type="button" class="inventory-fab" data-action="open-inventory" aria-label="Inventory">' +
+            svgBagIcon() +
+          '</button>'
+        );
+      }
+
+      function renderInventoryOverlayHtml() {
+        if (!uiState.inventoryOpen || !world) return '';
+        const stat = function (label, value) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info"><div class="location-row-label">' + escapeHtml(label) + '</div></div>' +
+              '<div class="location-row-cost">' + escapeHtml(String(value)) + '</div>' +
+            '</div>'
+          );
+        };
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="inventory-title" data-backdrop-close="close-inventory">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">On Hand</div>' +
+                '<h2 id="inventory-title" class="overlay-title">Inventory</h2>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                stat('Bags', world.bagSupply) +
+                stat('Gloves', world.gloveSupply) +
+                stat('Treats', world.treatSupply) +
+                stat('Bags of Waste in Truck', world.truckBags) +
+                stat('Cash', formatDollars(world.cashCents)) +
+              '</div>' +
+              '<button type="button" class="btn btn-secondary btn-block" data-action="close-inventory">Close</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function renderSettingsOverlayHtml() {
         if (!uiState.settingsOpen) return '';
 
@@ -7961,7 +8080,7 @@
         // or removing quantity happens in the cart view instead.
         const shopRow = function (label, sub, priceLabel, key, inCartLabel) {
           return (
-            '<button type="button" class="location-row" data-action="cart-inc" data-id="' + escapeHtml(key) + '">' +
+            '<button type="button" class="location-row' + (inCartLabel ? ' is-in-cart' : '') + '" data-action="cart-inc" data-id="' + escapeHtml(key) + '">' +
               '<div class="location-row-info">' +
                 '<div class="location-row-label">' + escapeHtml(label) + '</div>' +
                 '<div class="location-row-sub">' + escapeHtml(sub) + (inCartLabel ? ' &middot; ' + escapeHtml(inCartLabel) + ' in cart' : '') + '</div>' +
@@ -8100,7 +8219,7 @@
         );
 
         return (
-          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="location-title">' +
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="location-title" data-backdrop-close="close-location">' +
             '<div class="overlay-card">' +
               '<div class="overlay-header">' +
                 '<div class="overlay-kicker">' + escapeHtml(disp.name) + '</div>' +
@@ -9212,9 +9331,11 @@
           html += renderConfirmModalHtml();
         }
 
+        html += renderInventoryButtonHtml();
         html += renderSettingsButtonHtml();
         html += renderMuteFabHtml();
         html += renderSettingsOverlayHtml();
+        html += renderInventoryOverlayHtml();
 
         root.innerHTML = html;
         if (world.ui === 'YARD') {
@@ -9232,11 +9353,13 @@
           ? 'location:' + uiState.locationScreenId
           : uiState.settingsOpen
             ? 'settings'
-            : uiState.confirmModal
-              ? 'confirm:' + uiState.confirmModal.type
-              : (world.ui === 'JOB_SUMMARY' || world.ui === 'DAILY_RECEIPT')
-                ? 'screen:' + world.ui
-                : null;
+            : uiState.inventoryOpen
+              ? 'inventory'
+              : uiState.confirmModal
+                ? 'confirm:' + uiState.confirmModal.type
+                : (world.ui === 'JOB_SUMMARY' || world.ui === 'DAILY_RECEIPT')
+                  ? 'screen:' + world.ui
+                  : null;
         if (overlaySignature && overlaySignature === uiState.lastOverlaySignature) {
           const overlayEls = root.querySelectorAll('.overlay-backdrop, .overlay-card');
           for (let i = 0; i < overlayEls.length; i++) {
@@ -9339,6 +9462,20 @@
       }
 
       function handleAppClick(event) {
+        // A click that lands directly on the dimmed backdrop (never one
+        // that bubbled up from something inside the card) closes it - the
+        // same "tap outside to dismiss" most modals use. Checked by
+        // strict target identity, not closest(), so a tap on inert text
+        // inside the card can't bubble into closing it.
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-location') {
+          closeLocationScreen();
+          return;
+        }
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-inventory') {
+          closeInventory();
+          return;
+        }
+
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
           handleYardTapMiss(event);
@@ -9369,6 +9506,14 @@
         }
         if (action === 'close-settings') {
           closeSettings();
+          return;
+        }
+        if (action === 'open-inventory') {
+          openInventory();
+          return;
+        }
+        if (action === 'close-inventory') {
+          closeInventory();
           return;
         }
         if (action === 'toggle-music-mute') {
@@ -9526,6 +9671,9 @@
         } else if (event.key === 'Escape' && uiState.settingsOpen) {
           event.preventDefault();
           closeSettings();
+        } else if (event.key === 'Escape' && uiState.inventoryOpen) {
+          event.preventDefault();
+          closeInventory();
         } else if (event.key === 'Escape' && uiState.locationScreenId) {
           event.preventDefault();
           closeLocationScreen();
