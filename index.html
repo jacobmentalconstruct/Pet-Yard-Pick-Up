@@ -5169,17 +5169,30 @@
       // in units.
       function cartAdjust(key, delta) {
         if (!uiState.locationScreenId) return;
+        const before = key === 'gas' ? (uiState.cart.gas || 0) : (uiState.cart[key] || 0);
+        let atMaxLabel = null;
         if (key === 'gas') {
           const stepGallons = getGasUnit().gallonsPerUnit;
           const maxGallons = Math.max(0, (100 - world.gasPct) / CONFIG.supplies.gasPctPerGallon);
           const next = clamp((uiState.cart.gas || 0) + stepGallons * delta, 0, maxGallons);
           uiState.cart.gas = next;
+          atMaxLabel = "Tank's full.";
         } else {
           const item = CONFIG.supplies.cartItems.filter(function (i) { return i.key === key; })[0];
           const packSize = item ? item.packSize : 1;
           const maxUnits = packSize * CONFIG.supplies.maxPacksPerTransaction;
           const next = clamp((uiState.cart[key] || 0) + packSize * delta, 0, maxUnits);
           uiState.cart[key] = next;
+          atMaxLabel = 'Already at the max of ' + CONFIG.supplies.maxPacksPerTransaction + ' packs for one trip.';
+        }
+        // A tap that lands right on an existing limit (full tank, the
+        // per-transaction pack cap) otherwise does nothing visible - call
+        // that out instead of leaving the player wondering if it registered.
+        const after = key === 'gas' ? uiState.cart.gas : uiState.cart[key];
+        if (delta > 0 && after === before) {
+          uiState.routeNotice = { text: atMaxLabel, isWarn: true };
+        } else if (uiState.routeNotice && uiState.routeNotice.isWarn) {
+          uiState.routeNotice = null;
         }
         render();
       }
