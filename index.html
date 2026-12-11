@@ -2878,6 +2878,7 @@
           // days - matching a refuel roughly every 3 days.
           gasPctPerJob: 4,
           minGasForWarning: 20,
+          lowBagWarningThreshold: 2, // heads-up (not a block) once this few bags remain
           // Gas is sold by the gallon (or liter, per the Region setting); each
           // gallon refills a fixed slice of the tank regardless of unit shown.
           gasPctPerGallon: 5,
@@ -5346,11 +5347,20 @@
           return;
         }
 
+        // Non-blocking heads-up while bags are still too low to stop the
+        // job outright, but low enough that running dry mid-route (and
+        // having to finish early, eating the missed-pile penalty) is a
+        // real risk soon - a nudge toward the Store before that happens.
+        let lowBagWarning = null;
+        if (visit.status === 'PENDING' && world.bagSupply > 0 && world.bagSupply <= CONFIG.supplies.lowBagWarningThreshold) {
+          lowBagWarning = 'Running low on bags (' + world.bagSupply + ' left) — restock soon or you may have to cut a yard short.';
+        }
+
         captureRouteScroll();
         cancelMovementTimer();
         stopYardDogTimer();
         uiState.fxList = [];
-        uiState.yardNotice = null;
+        uiState.yardNotice = lowBagWarning;
         uiState.binArmed = null;
         uiState.lastDeposit = null;
         uiState.routeNotice = null;
