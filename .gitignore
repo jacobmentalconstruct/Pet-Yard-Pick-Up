@@ -7,3 +7,7 @@ android/.gradle/
 # Release signing keystore and its passwords - never commit these.
 secrets/
 
+# Electron desktop packaging experiment - build output and deps, not source.
+desktop/node_modules/
+desktop/dist/
+
