@@ -2870,7 +2870,13 @@
           startingBagSupply: 10,
           startingTreatSupply: 3,
           startingGloveSupply: 5,
-          gasDrainPerSecond: 100 / (3 * 3600),
+          // Gas drains per completed job rather than per second of driving -
+          // distance-based drain made the tank empty 2-3x in a single shift
+          // regardless of how busy the day was. Daily job counts average
+          // ~8-9 (CONFIG.dailyJobs.weights peaks at 8), so draining 4% per
+          // completed job empties a full tank in ~25 jobs - about 3 typical
+          // days - matching a refuel roughly every 3 days.
+          gasPctPerJob: 4,
           minGasForWarning: 20,
           // Gas is sold by the gallon (or liter, per the Region setting); each
           // gallon refills a fixed slice of the tank regardless of unit shown.
@@ -4920,9 +4926,10 @@
         return disp.costBaseCents + disp.costPerBagCents * bagsToDrop;
       }
 
-      // Drives the truck toward toNodeId, draining gas and advancing the
-      // clock along the way. Returns false (and leaves the truck put) if
-      // the tank is empty and toNodeId isn't the gas station.
+      // Drives the truck toward toNodeId, advancing the clock along the way.
+      // Returns false (and leaves the truck put) if the tank is empty and
+      // toNodeId isn't the gas station. Gas itself drains per completed job
+      // (see finishYard), not per second of driving.
       function driveToward(toNodeId, travelSecs) {
         if (world.gasPct <= 0 && toNodeId !== 'disp-gas') {
           uiState.routeNotice = { text: "You're out of gas — head to the station!", isWarn: true };
@@ -4930,7 +4937,6 @@
         }
         if (travelSecs > 0) {
           advanceTime(travelSecs);
-          world.gasPct = Math.max(0, world.gasPct - travelSecs * CONFIG.supplies.gasDrainPerSecond);
         }
         return true;
       }
@@ -6092,6 +6098,9 @@
         // One pair of gloves per completed job, regardless of pile count -
         // unlike bags this never blocks starting a job, it's just worn out.
         world.gloveSupply = Math.max(0, world.gloveSupply - 1);
+        // Gas drains per completed job rather than per second of driving -
+        // see CONFIG.supplies.gasPctPerJob.
+        world.gasPct = Math.max(0, world.gasPct - CONFIG.supplies.gasPctPerJob);
         const usedClientTrash = Boolean(visit.usedClientTrash && depositedCount > 0);
         const unauthorizedTrash = Boolean(usedClientTrash && client.disposalPref === 'HAUL_AWAY');
 
