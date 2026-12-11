@@ -2286,6 +2286,38 @@
     .overlay-header.caution { background: #9a5513; }
     .overlay-header.danger { background: #962f27; }
 
+    .location-header-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .location-cash {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .location-cart-btn {
+      border: 2px solid rgba(255, 255, 255, 0.6);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .location-cart-btn.is-open {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .location-cart-btn:active {
+      transform: scale(0.96);
+    }
+
     /* Small CSS-only confetti burst for the "cash-in" moment (JOB_SUMMARY) -
        six bits flung outward from the header's center, each with its own
        color/trajectory, no JS particle loop needed. */
@@ -2831,6 +2863,11 @@
         },
 
         disposal: {
+          // Any bags still in the truck at day's end get tossed for free at
+          // the office - they don't carry over - but leaving more than the
+          // threshold piled up draws a flat fine from the trash company.
+          officeOverflowFineThresholdBags: 5,
+          officeOverflowFineCents: 500,
           locations: [
             {
               id: 'disp-gas',
@@ -2863,7 +2900,7 @@
               costBaseCents: 0,
               costPerBagCents: 0,
               timeSeconds: 6 * 60,
-              maxBags: 2,
+              maxBags: 4,
               mapX: 0,
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
@@ -2895,12 +2932,15 @@
             { id: 'drink-water', label: 'Water', costCents: 150, note: 'Boring. Effective. Hydrating.' },
             { id: 'drink-snack', label: 'Snack Bar', costCents: 225, note: 'Not great, not bad — fuel is fuel.' }
           ],
-          // Inventory items are bought by the unit through a shopping cart:
-          // step the quantity up/down, then check out for the running total.
+          // Inventory items are bought by the pack through a shopping cart:
+          // step the pack count up/down, then check out for the running
+          // total. Capped per transaction (not a carry limit) so a single
+          // checkout can't bulk-buy an absurd stockpile.
+          maxPacksPerTransaction: 5,
           cartItems: [
-            { key: 'bagSupply', label: 'Bags', unitCostCents: 50 },
-            { key: 'gloveSupply', label: 'Gloves', unitCostCents: 40 },
-            { key: 'treatSupply', label: 'Treats', unitCostCents: 70 }
+            { key: 'bagSupply', label: 'Bags', packSize: 20, unitCostCents: 100 },
+            { key: 'gloveSupply', label: 'Gloves', packSize: 20, unitCostCents: 80 },
+            { key: 'treatSupply', label: 'Treats', packSize: 25, unitCostCents: 140 }
           ]
         },
 
@@ -3177,6 +3217,7 @@
         routeNotice: null, // { text, isWarn }
         locationScreenId: null, // disp id of an open Gas Station/Store/Park screen
         cart: {}, // { gas: gallons, bagSupply: n, gloveSupply: n, treatSupply: n } for the open location screen
+        cartViewOpen: false, // false = browsing the shop; true = reviewing/adjusting the cart
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -4609,6 +4650,9 @@
           treatSupply: CONFIG.supplies.startingTreatSupply,
           gloveSupply: CONFIG.supplies.startingGloveSupply,
           dailySpotBuffActive: false,
+          usedGasDumpToday: false,
+          usedGasBathroomToday: false,
+          usedParkBathroomToday: false,
           dailyTargetJobs: rollDailyJobTarget(),
           clients: initialClients,
           yardsByClientId: yardsByClientId,
@@ -4959,6 +5003,7 @@
         uiState.routeNotice = null;
         uiState.locationScreenId = dispId;
         uiState.cart = {};
+        uiState.cartViewOpen = false;
         saveCheckpoint();
         render();
       }
@@ -4966,6 +5011,13 @@
       function closeLocationScreen() {
         uiState.locationScreenId = null;
         uiState.cart = {};
+        uiState.cartViewOpen = false;
+        render();
+      }
+
+      function toggleCartView() {
+        if (!uiState.locationScreenId) return;
+        uiState.cartViewOpen = !uiState.cartViewOpen;
         render();
       }
 
@@ -4973,6 +5025,13 @@
         if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== dispId) return;
         const disp = getDisposalById(dispId);
         if (!disp) return;
+        // The Gas Station dumpster is a once-a-day courtesy, not a repeatable
+        // stop - unlike the Park, which has no daily cap on dumping at all.
+        if (dispId === 'disp-gas' && world.usedGasDumpToday) {
+          uiState.routeNotice = { text: 'Already used the dumpster today — once per day here. Try the Park instead.', isWarn: true };
+          render();
+          return;
+        }
         if (world.truckBags <= 0) {
           uiState.routeNotice = { text: 'Your truck is already empty — no bags to dispose of!', isWarn: false };
           render();
@@ -4994,6 +5053,9 @@
         world.cashCents -= feeCents;
         world.dayStats.disposalSpentCents += feeCents;
         world.truckBags -= bagsToDrop;
+        if (dispId === 'disp-gas') {
+          world.usedGasDumpToday = true;
+        }
 
         const bagWord = bagsToDrop === 1 ? 'bag' : 'bags';
         const feeText = feeCents > 0 ? ' for ' + formatDollars(feeCents) : ' (free)';
@@ -5023,6 +5085,12 @@
 
       // key is 'gas' or one of CONFIG.supplies.cartItems' keys (bagSupply,
       // gloveSupply, treatSupply); delta is +1 or -1 steps.
+      // delta is in packs for a cartItems key (bagSupply/gloveSupply/
+      // treatSupply) - bags/gloves/treats are sold by the pack (roll/box),
+      // not the loose unit, so each +/- tap steps a whole pack at a time.
+      // uiState.cart[key] still stores raw units (always a multiple of
+      // packSize) since checkout/inventory math elsewhere already works
+      // in units.
       function cartAdjust(key, delta) {
         if (!uiState.locationScreenId) return;
         if (key === 'gas') {
@@ -5031,7 +5099,10 @@
           const next = clamp((uiState.cart.gas || 0) + stepGallons * delta, 0, maxGallons);
           uiState.cart.gas = next;
         } else {
-          const next = Math.max(0, (uiState.cart[key] || 0) + delta);
+          const item = CONFIG.supplies.cartItems.filter(function (i) { return i.key === key; })[0];
+          const packSize = item ? item.packSize : 1;
+          const maxUnits = packSize * CONFIG.supplies.maxPacksPerTransaction;
+          const next = clamp((uiState.cart[key] || 0) + packSize * delta, 0, maxUnits);
           uiState.cart[key] = next;
         }
         render();
@@ -5074,6 +5145,7 @@
             if (world.cashCents < minCostCents) {
               uiState.locationScreenId = null;
               uiState.cart = {};
+              uiState.cartViewOpen = false;
               uiState.routeNotice = null;
               endDay(true);
               return;
@@ -5098,6 +5170,7 @@
         world.cashCents -= total;
         advanceTime(90);
         uiState.cart = {};
+        uiState.cartViewOpen = false;
         uiState.routeNotice = { text: 'Bought ' + parts.join(', ') + ' for ' + formatDollars(total) + '.', isWarn: false };
         saveCheckpoint();
         playSound('disposal');
@@ -5131,7 +5204,14 @@
 
       function useLocationBathroom(dispId) {
         if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== dispId) return;
+        const usedFlagKey = dispId === 'disp-gas' ? 'usedGasBathroomToday' : 'usedParkBathroomToday';
+        if (world[usedFlagKey]) {
+          uiState.routeNotice = { text: 'Already been here today — once per day per place.', isWarn: true };
+          render();
+          return;
+        }
         advanceTime(90);
+        world[usedFlagKey] = true;
         const text = dispId === 'disp-gas'
           ? 'Used the gas station bathroom. Questionable, but functional.'
           : 'Used the park bathroom. Surprisingly clean.';
@@ -6322,7 +6402,18 @@
         const finishedDay = world.day;
         const finishedSeason = getSeasonForDay(finishedDay);
         const workSeconds = Math.max(0, world.timeSeconds - CONFIG.time.dayStartSeconds);
-        const netCents = earnedCents - world.dayStats.disposalSpentCents;
+
+        // Whatever's still in the truck gets tossed for free at the office
+        // at day's end - it never carries over - but leaving a big pile
+        // unvisited all day draws a flat fine from the trash company.
+        const bagsLeftAtDayEnd = world.truckBags;
+        const officeFineCents = bagsLeftAtDayEnd > CONFIG.disposal.officeOverflowFineThresholdBags
+          ? CONFIG.disposal.officeOverflowFineCents
+          : 0;
+        world.cashCents = Math.max(0, world.cashCents - officeFineCents);
+        world.truckBags = 0;
+
+        const netCents = earnedCents - world.dayStats.disposalSpentCents - officeFineCents;
 
         // Store compact performance history (never discloses hidden waste!)
         world.history.unshift({
@@ -6333,7 +6424,7 @@
           footsteps: world.dayStats.footsteps,
           workMinutes: Math.round(workSeconds / 60),
           netCents: netCents,
-          bagsLeft: world.truckBags
+          bagsLeft: bagsLeftAtDayEnd
         });
         if (world.history.length > CONFIG.presentation.maxHistoryDays) {
           world.history.length = CONFIG.presentation.maxHistoryDays;
@@ -6347,11 +6438,12 @@
           earnedCents: earnedCents,
           totalTipsCents: totalTipsCents,
           disposalSpentCents: world.dayStats.disposalSpentCents,
+          officeFineCents: officeFineCents,
           netCents: netCents,
           footsteps: world.dayStats.footsteps,
           scooped: world.dayStats.scooped,
           workSeconds: workSeconds,
-          bagsRemaining: world.truckBags,
+          bagsRemaining: bagsLeftAtDayEnd,
           complaints: feedbackOutcome.complaints,
           appreciations: feedbackOutcome.appreciations,
           cancelledNames: cancelledNames,
@@ -6359,7 +6451,7 @@
           jobBreakdown: jobBreakdown
         };
 
-        // Roll over to next working day (preserve truckBags, regulars, yards, uncollected waste & history!)
+        // Roll over to next working day (preserve regulars, yards, uncollected waste & history - truckBags is cleared above)
         world.day += 1;
         world.timeSeconds = CONFIG.time.dayStartSeconds;
         world.dailyTargetJobs = rollDailyJobTarget();
@@ -6371,6 +6463,9 @@
         world.ui = 'DAILY_RECEIPT';
         world.dayStats = { footsteps: 0, scooped: 0, disposalSpentCents: 0 };
         world.dailySpotBuffActive = false;
+        world.usedGasDumpToday = false;
+        world.usedGasBathroomToday = false;
+        world.usedParkBathroomToday = false;
         uiState.locationScreenId = null;
         uiState.routeScrollY = 0;
         uiState.hasRouteScrollSaved = false;
@@ -6626,6 +6721,7 @@
           earnedCents: Number.isInteger(raw.earnedCents) ? raw.earnedCents : 0,
           totalTipsCents: Number.isInteger(raw.totalTipsCents) ? raw.totalTipsCents : 0,
           disposalSpentCents: Number.isInteger(raw.disposalSpentCents) ? raw.disposalSpentCents : 0,
+          officeFineCents: Number.isInteger(raw.officeFineCents) ? raw.officeFineCents : 0,
           netCents: Number.isInteger(raw.netCents) ? raw.netCents : 0,
           footsteps: Number.isInteger(raw.footsteps) ? raw.footsteps : 0,
           scooped: Number.isInteger(raw.scooped) ? raw.scooped : 0,
@@ -6688,6 +6784,9 @@
           treatSupply: w.treatSupply,
           gloveSupply: w.gloveSupply,
           dailySpotBuffActive: w.dailySpotBuffActive,
+          usedGasDumpToday: w.usedGasDumpToday,
+          usedGasBathroomToday: w.usedGasBathroomToday,
+          usedParkBathroomToday: w.usedParkBathroomToday,
           dailyTargetJobs: Number.isInteger(w.dailyTargetJobs) ? w.dailyTargetJobs : rollDailyJobTarget(),
           clients: w.clients,
           yardsByClientId: w.yardsByClientId,
@@ -6909,6 +7008,9 @@
           treatSupply: Number.isInteger(parsed.treatSupply) && parsed.treatSupply >= 0 ? parsed.treatSupply : CONFIG.supplies.startingTreatSupply,
           gloveSupply: Number.isInteger(parsed.gloveSupply) && parsed.gloveSupply >= 0 ? parsed.gloveSupply : CONFIG.supplies.startingGloveSupply,
           dailySpotBuffActive: Boolean(parsed.dailySpotBuffActive),
+          usedGasDumpToday: Boolean(parsed.usedGasDumpToday),
+          usedGasBathroomToday: Boolean(parsed.usedGasBathroomToday),
+          usedParkBathroomToday: Boolean(parsed.usedParkBathroomToday),
           dailyTargetJobs: Number.isInteger(parsed.dailyTargetJobs) && parsed.dailyTargetJobs >= CONFIG.dailyJobs.min && parsed.dailyTargetJobs <= CONFIG.dailyJobs.max
             ? parsed.dailyTargetJobs
             : rollDailyJobTarget(),
@@ -7694,7 +7796,8 @@
           activeHtml = '<div class="client-list">' + active.map(function (c) {
             const cls = satisfactionClass(c.satisfaction);
             const label = satisfactionStatusText(c.satisfaction);
-            const dogText = c.dogs === 1 ? '1 dog' : c.dogs + ' dogs';
+            const dogNameList = Array.isArray(c.dogNames) && c.dogNames.length > 0 ? ' (' + c.dogNames.map(escapeHtml).join(', ') + ')' : '';
+            const dogText = (c.dogs === 1 ? '1 dog' : c.dogs + ' dogs') + dogNameList;
             const dispLabel = c.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
             const visit = world.routeDay === world.day ? world.visitsByClientId[c.id] : null;
             const visitTag = visit && visit.status === 'CLEANED' ? ' &middot; Done today' : '';
@@ -7723,7 +7826,8 @@
           leadsHtml = '<div class="empty-note">Inbox clear. End the day to receive new neighborhood leads.</div>';
         } else {
           leadsHtml = '<div class="client-list">' + leads.map(function (l) {
-            const dogText = l.dogs === 1 ? '1 dog' : l.dogs + ' dogs';
+            const dogNameList = Array.isArray(l.dogNames) && l.dogNames.length > 0 ? ' (' + l.dogNames.map(escapeHtml).join(', ') + ')' : '';
+            const dogText = (l.dogs === 1 ? '1 dog' : l.dogs + ' dogs') + dogNameList;
             const dispLabel = l.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
             return (
               '<div class="client-row">' +
@@ -7827,6 +7931,9 @@
         const disp = getDisposalById(uiState.locationScreenId);
         if (!disp) return '';
 
+        const hasCart = disp.kind === 'GAS' || disp.kind === 'STORE';
+        const cartView = hasCart && uiState.cartViewOpen;
+
         const row = function (label, sub, costLabel, action, dataId, disabled, warnLabel) {
           return (
             '<button type="button" class="location-row' + (disabled ? ' is-disabled' : '') + '"' +
@@ -7840,7 +7947,22 @@
           );
         };
 
-        const stepperRow = function (label, sub, qtyLabel, costLabel, key) {
+        // Browse view: a plain tap-to-add row (no stepper) - one tap adds a
+        // whole pack (or, for gas, one display-unit) to the cart. Adjusting
+        // or removing quantity happens in the cart view instead.
+        const shopRow = function (label, sub, priceLabel, key, inCartLabel) {
+          return (
+            '<button type="button" class="location-row" data-action="cart-inc" data-id="' + escapeHtml(key) + '">' +
+              '<div class="location-row-info">' +
+                '<div class="location-row-label">' + escapeHtml(label) + '</div>' +
+                '<div class="location-row-sub">' + escapeHtml(sub) + (inCartLabel ? ' &middot; ' + escapeHtml(inCartLabel) + ' in cart' : '') + '</div>' +
+              '</div>' +
+              '<div class="location-row-cost">' + escapeHtml(priceLabel) + '</div>' +
+            '</button>'
+          );
+        };
+
+        const cartStepperRow = function (label, sub, qtyLabel, costLabel, key) {
           return (
             '<div class="location-row cart-row">' +
               '<div class="location-row-info">' +
@@ -7871,45 +7993,69 @@
         let bodyHtml = '';
 
         if (disp.kind === 'GAS') {
-          bodyHtml += '<div class="location-status">Gas: ' + Math.round(world.gasPct) + '%</div>';
-          const dumpDisabled = world.truckBags <= 0;
-          const dumpCost = calculateDisposalCost(disp, world.truckBags);
-          bodyHtml += row(
-            'Toss Bags in the Dumpster',
-            disp.subtitle,
-            dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
-            'visit-disposal', disp.id, dumpDisabled, 'No bags to toss'
-          );
           const gasGallons = uiState.cart.gas || 0;
           const gasUnit = getGasUnit();
-          bodyHtml += stepperRow(
-            'Gas',
-            formatDollars(Math.round(CONFIG.supplies.gasCentsPerGallon * gasUnit.gallonsPerUnit)) + '/' + gasUnit.label,
-            formatGasAmount(gasGallons),
-            gasGallons > 0 ? formatDollars(Math.round(gasGallons * CONFIG.supplies.gasCentsPerGallon)) : '—',
-            'gas'
-          );
-          bodyHtml += checkoutHtml();
-          CONFIG.supplies.drinkOptions.forEach(function (opt) {
-            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
-          });
-          bodyHtml += row('Use the Bathroom', 'Quick break', formatDuration(90), 'use-bathroom', disp.id, false, '');
-        } else if (disp.kind === 'STORE') {
-          bodyHtml += '<div class="location-status">Bags: ' + world.bagSupply + ' &middot; Gloves: ' + world.gloveSupply + ' &middot; Treats: ' + world.treatSupply + '</div>';
-          CONFIG.supplies.cartItems.forEach(function (item) {
-            const qty = uiState.cart[item.key] || 0;
-            bodyHtml += stepperRow(
-              item.label,
-              formatDollars(item.unitCostCents) + ' each',
-              String(qty),
-              qty > 0 ? formatDollars(qty * item.unitCostCents) : '—',
-              item.key
+          const gasUnitCostCents = Math.round(CONFIG.supplies.gasCentsPerGallon * gasUnit.gallonsPerUnit);
+          if (cartView) {
+            bodyHtml += cartStepperRow(
+              'Gas',
+              formatDollars(gasUnitCostCents) + '/' + gasUnit.label,
+              formatGasAmount(gasGallons),
+              gasGallons > 0 ? formatDollars(Math.round(gasGallons * CONFIG.supplies.gasCentsPerGallon)) : '—',
+              'gas'
             );
-          });
-          bodyHtml += checkoutHtml();
-          CONFIG.supplies.drinkOptions.forEach(function (opt) {
-            bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
-          });
+            bodyHtml += checkoutHtml();
+          } else {
+            bodyHtml += '<div class="location-status">Gas: ' + Math.round(world.gasPct) + '%</div>';
+            const dumpDisabled = world.truckBags <= 0 || world.usedGasDumpToday;
+            const dumpCost = calculateDisposalCost(disp, world.truckBags);
+            bodyHtml += row(
+              'Toss Bags in the Dumpster',
+              disp.subtitle,
+              dumpDisabled ? '' : ((dumpCost === 0 ? 'Free' : formatDollars(dumpCost)) + ' · ' + formatDuration(disp.timeSeconds)),
+              'visit-disposal', disp.id, dumpDisabled,
+              world.usedGasDumpToday ? 'Done for today' : 'No bags to toss'
+            );
+            bodyHtml += shopRow('Gas', 'Tops off the tank', formatDollars(gasUnitCostCents) + '/' + gasUnit.label, 'gas', gasGallons > 0 ? formatGasAmount(gasGallons) : '');
+            CONFIG.supplies.drinkOptions.forEach(function (opt) {
+              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+            });
+            bodyHtml += row(
+              'Use the Bathroom', 'Quick break', formatDuration(90),
+              'use-bathroom', disp.id, world.usedGasBathroomToday, 'Done for today'
+            );
+          }
+        } else if (disp.kind === 'STORE') {
+          if (cartView) {
+            CONFIG.supplies.cartItems.forEach(function (item) {
+              const qty = uiState.cart[item.key] || 0;
+              const packs = qty / item.packSize;
+              bodyHtml += cartStepperRow(
+                item.label,
+                formatDollars(item.packSize * item.unitCostCents) + '/pack of ' + item.packSize,
+                String(packs),
+                qty > 0 ? formatDollars(qty * item.unitCostCents) : '—',
+                item.key
+              );
+            });
+            bodyHtml += checkoutHtml();
+          } else {
+            bodyHtml += '<div class="location-status">Bags: ' + world.bagSupply + ' &middot; Gloves: ' + world.gloveSupply + ' &middot; Treats: ' + world.treatSupply + '</div>';
+            CONFIG.supplies.cartItems.forEach(function (item) {
+              const qty = uiState.cart[item.key] || 0;
+              const packs = qty / item.packSize;
+              bodyHtml += shopRow(
+                item.label,
+                'Pack of ' + item.packSize,
+                formatDollars(item.packSize * item.unitCostCents) + '/pack',
+                item.key,
+                packs > 0 ? String(packs) + ' pack' + (packs === 1 ? '' : 's') : ''
+              );
+            });
+            CONFIG.supplies.drinkOptions.forEach(function (opt) {
+              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+            });
+          }
         } else if (disp.kind === 'PARK') {
           const dumpDisabled = world.truckBags <= 0;
           const bagsToDrop = disp.maxBags ? Math.min(world.truckBags, disp.maxBags) : world.truckBags;
@@ -7921,7 +8067,10 @@
             'visit-disposal', disp.id, dumpDisabled, 'No bags to toss'
           );
           bodyHtml += row('Water Fountain', 'Free', 'Free · ' + formatDuration(60), 'use-fountain', disp.id, false, '');
-          bodyHtml += row('Use the Bathroom', 'Free', 'Free · ' + formatDuration(90), 'use-bathroom', disp.id, false, '');
+          bodyHtml += row(
+            'Use the Bathroom', 'Free', 'Free · ' + formatDuration(90),
+            'use-bathroom', disp.id, world.usedParkBathroomToday, 'Done for today'
+          );
         }
 
         const noticeHtml = uiState.routeNotice
@@ -7930,12 +8079,24 @@
             '</div>'
           : '';
 
+        const headerActionsHtml = (
+          '<div class="location-header-actions">' +
+            '<div class="location-cash">' + formatDollars(world.cashCents) + '</div>' +
+            (hasCart
+              ? '<button type="button" class="location-cart-btn' + (cartView ? ' is-open' : '') + '" data-action="toggle-cart-view">' +
+                  (cartView ? '&larr; Shop' : 'Cart' + (getCartTotalCents() > 0 ? ' &middot; ' + formatDollars(getCartTotalCents()) : '')) +
+                '</button>'
+              : '') +
+          '</div>'
+        );
+
         return (
           '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="location-title">' +
             '<div class="overlay-card">' +
               '<div class="overlay-header">' +
                 '<div class="overlay-kicker">' + escapeHtml(disp.name) + '</div>' +
                 '<h2 id="location-title" class="overlay-title">' + escapeHtml(disp.subtitle) + '</h2>' +
+                headerActionsHtml +
               '</div>' +
               '<div class="overlay-body">' +
                 bodyHtml +
@@ -8770,7 +8931,9 @@
 
         const bagsBox = r.bagsRemaining === 0
           ? '<div class="receipt-note-box leads"><strong>Empty truck!</strong> Clean cab ready for tomorrow morning.</div>'
-          : '<div class="receipt-note-box bags-warn"><strong>' + r.bagsRemaining + ' ' + (r.bagsRemaining === 1 ? 'bag' : 'bags') + ' still in truck.</strong> Carried over to tomorrow — visit a disposal stop soon.</div>';
+          : r.officeFineCents > 0
+            ? '<div class="receipt-note-box bags-warn"><strong>' + r.bagsRemaining + ' ' + (r.bagsRemaining === 1 ? 'bag' : 'bags') + ' left piled up</strong> and tossed at the office — the trash company fined you ' + formatDollars(r.officeFineCents) + ' for the overflow.</div>'
+            : '<div class="receipt-note-box bags-warn"><strong>' + r.bagsRemaining + ' ' + (r.bagsRemaining === 1 ? 'bag' : 'bags') + ' left at day\'s end,</strong> tossed for free at the office. Keep it under ' + CONFIG.disposal.officeOverflowFineThresholdBags + ' to avoid a fine next time.</div>';
 
         const complaintsBox = r.complaints.length > 0
           ? '<div class="receipt-note-box cancelled"><strong>Customer feedback:</strong> ' + r.complaints.map(escapeHtml).join(' ') + '</div>'
@@ -8802,6 +8965,7 @@
                   '<hr class="receipt-divider" />' +
                   '<div class="receipt-line"><span>Service &amp; Tips</span><strong>' + formatDollars(r.earnedCents) + '</strong></div>' +
                   (r.disposalSpentCents > 0 ? '<div class="receipt-line"><span>Disposal Fees</span><strong>-' + formatDollars(r.disposalSpentCents) + '</strong></div>' : '') +
+                  (r.officeFineCents > 0 ? '<div class="receipt-line"><span>Overflow Fine</span><strong>-' + formatDollars(r.officeFineCents) + '</strong></div>' : '') +
                   '<div class="receipt-line"><strong>Net Day Earnings</strong><strong>' + formatDollars(r.netCents) + '</strong></div>' +
                   '<div class="receipt-line"><span>Cash Balance</span><strong>' + formatDollars(world.cashCents) + '</strong></div>' +
                 '</div>' +
@@ -9274,6 +9438,8 @@
           openLocationScreen(target.getAttribute('data-id'));
         } else if (action === 'close-location') {
           closeLocationScreen();
+        } else if (action === 'toggle-cart-view') {
+          toggleCartView();
         } else if (action === 'cart-inc') {
           cartAdjust(target.getAttribute('data-id'), 1);
         } else if (action === 'cart-dec') {
