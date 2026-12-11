@@ -3192,7 +3192,22 @@
             { from: 'OFFICE', to: 'area-maple' },
             { from: 'OFFICE', to: 'area-cedar' },
             { from: 'OFFICE', to: 'area-oakridge' }
-          ]
+          ],
+          // How many gas-economy "blocks" the road from an area out to the
+          // office covers - same for every area for now, no reason yet to
+          // make one pricier than another. Deliberately its own constant
+          // rather than reusing the x/y above: those are tuned only for
+          // the schematic's SVG pixel layout, not this distance scale.
+          // Kept low (most of an office-leg's cost is already the local
+          // distance out to the road - see LOCAL_UNITS_PER_BLOCK) so an
+          // office-touching hop lands close to CONFIG.supplies.blocksPerHop
+          // on average, not well above it. Tuned together with
+          // LOCAL_UNITS_PER_BLOCK via a 200-trial simulation of a real
+          // 8-job+2-POI day (weighted area pick, random local placement,
+          // visited one area at a time) until the average matched the
+          // targetBlocksPerDay the supplies anchors imply - see session
+          // notes for that derivation.
+          officeHopBlocks: 1.5
         },
 
         disposal: {
@@ -3304,13 +3319,20 @@
           startingBagSupply: 20,
           startingTreatSupply: 50,
           startingGloveSupply: 30,
-          // Gas drains per completed job rather than per second of driving -
-          // distance-based drain made the tank empty 2-3x in a single shift
-          // regardless of how busy the day was. Daily job counts average
-          // ~8-9 (CONFIG.dailyJobs.weights peaks at 8), so draining 4% per
-          // completed job empties a full tank in ~25 jobs - about 3 typical
-          // days - matching a refuel roughly every 3 days.
-          gasPctPerJob: 4,
+          // Gas drains per block of real driving distance (see
+          // estimateBlockDistance), calibrated through these four anchors
+          // rather than a hand-picked per-block rate - tune the game feel
+          // by adjusting what a "typical day" means here, not by guessing
+          // at gasPctPerBlock directly. gasPctPerBlock itself is derived
+          // right after this CONFIG object (object literals can't
+          // reference their own sibling values while being built).
+          // An earlier flat-per-completed-job drain (4% * ~8 jobs/day)
+          // was replaced once Phase A gave every house/POI a real local
+          // position to measure actual distance from.
+          targetJobsPerDay: 8,
+          targetPoiStopsPerDay: 2,
+          blocksPerHop: 5,
+          targetGasPctForTypicalDay: 50,
           minGasForWarning: 20,
           lowBagWarningThreshold: 2, // heads-up (not a block) once this few bags remain
           // Gas is sold by the gallon (or liter, per the Region setting); each
@@ -3511,6 +3533,15 @@
           ]
         }
       };
+
+      // The one global gas dial: a typical day (targetJobsPerDay stops
+      // plus targetPoiStopsPerDay POI visits, chained office-to-office -
+      // hence the +1 - at blocksPerHop blocks per hop) should cost
+      // targetGasPctForTypicalDay percent of a full tank. Adjust any of
+      // those four anchors and this rate follows automatically.
+      CONFIG.supplies.gasPctPerBlock =
+        CONFIG.supplies.targetGasPctForTypicalDay /
+        ((CONFIG.supplies.targetJobsPerDay + CONFIG.supplies.targetPoiStopsPerDay + 1) * CONFIG.supplies.blocksPerHop);
 
       /* =====================================================================
          UTILITIES
@@ -5259,6 +5290,50 @@
         return CONFIG.time.travelBaseSeconds + blocks * CONFIG.time.travelPerBlockSeconds;
       }
 
+      // localPos units are a flat scale picked for minimap pixel placement,
+      // not a distance unit - this divisor converts them into the gas
+      // economy's "block" scale, tuned together with
+      // CONFIG.areas.officeHopBlocks (see its comment) so a real,
+      // randomly-placed 8-job+2-POI day's average distance matches the
+      // targetBlocksPerDay CONFIG.supplies' anchors imply.
+      const LOCAL_UNITS_PER_BLOCK = 12;
+
+      // Real spatial truth for the gas economy (distinct from
+      // estimateTravelSeconds/getNodeCoords above, which still run on the
+      // legacy client.mapPos ladder for today's time cost - see session
+      // notes on why those weren't merged). OFFICE has no local position
+      // of its own; everything else resolves to its area plus a localPos.
+      function getRealNodePosition(nodeId) {
+        if (!nodeId || nodeId === 'OFFICE') return { areaId: 'OFFICE', local: { x: 0, y: 0 } };
+        const client = getClientById(nodeId);
+        if (client) return { areaId: client.areaId, local: client.localPos || { x: 0, y: 0 } };
+        const disp = getDisposalById(nodeId);
+        if (disp) return { areaId: disp.areaId, local: disp.localPos || { x: 0, y: 0 } };
+        return { areaId: 'OFFICE', local: { x: 0, y: 0 } };
+      }
+
+      // No pathfinding needed here - CONFIG.areas.connectors is a star
+      // (office hub, one road per area, no area-to-area links), so there
+      // is only ever one path between any two points: straight-line within
+      // an area, or out to the road, through the office, and back in to
+      // the other area. See session notes on why that makes a real
+      // search algorithm unnecessary for this map shape.
+      function estimateBlockDistance(fromNode, toNode) {
+        if (fromNode === toNode) return 0;
+        const a = getRealNodePosition(fromNode);
+        const b = getRealNodePosition(toNode);
+        if (a.areaId === b.areaId) {
+          return Math.hypot(a.local.x - b.local.x, a.local.y - b.local.y) / LOCAL_UNITS_PER_BLOCK;
+        }
+        const aExit = a.areaId === 'OFFICE'
+          ? 0
+          : Math.hypot(a.local.x, a.local.y) / LOCAL_UNITS_PER_BLOCK + CONFIG.areas.officeHopBlocks;
+        const bExit = b.areaId === 'OFFICE'
+          ? 0
+          : Math.hypot(b.local.x, b.local.y) / LOCAL_UNITS_PER_BLOCK + CONFIG.areas.officeHopBlocks;
+        return aExit + bExit;
+      }
+
       function advanceTime(seconds) {
         if (seconds > 0) {
           world.timeSeconds += Math.round(seconds);
@@ -5575,15 +5650,21 @@
         return disp.costBaseCents + disp.costPerBagCents * bagsToDrop;
       }
 
-      // Drives the truck toward toNodeId, advancing the clock along the way.
+      // Drives the truck toward toNodeId, advancing the clock and draining
+      // gas by the real distance covered (see estimateBlockDistance).
       // Returns false (and leaves the truck put) if the tank is empty and
-      // toNodeId isn't the gas station. Gas itself drains per completed job
-      // (see finishYard), not per second of driving.
+      // toNodeId isn't the gas station. world.vehicleNode is read here as
+      // the "from" since every caller drives from wherever the truck
+      // currently sits.
       function driveToward(toNodeId, travelSecs) {
         const toDisp = getDisposalById(toNodeId);
         if (world.gasPct <= 0 && !(toDisp && toDisp.kind === 'GAS')) {
           uiState.routeNotice = { text: "You're out of gas — head to the station!", isWarn: true };
           return false;
+        }
+        const blocks = estimateBlockDistance(world.vehicleNode, toNodeId);
+        if (blocks > 0) {
+          world.gasPct = Math.max(0, world.gasPct - blocks * CONFIG.supplies.gasPctPerBlock);
         }
         if (travelSecs > 0) {
           advanceTime(travelSecs);
@@ -6820,9 +6901,8 @@
         // One pair of gloves per completed job, regardless of pile count -
         // unlike bags this never blocks starting a job, it's just worn out.
         world.gloveSupply = Math.max(0, world.gloveSupply - 1);
-        // Gas drains per completed job rather than per second of driving -
-        // see CONFIG.supplies.gasPctPerJob.
-        world.gasPct = Math.max(0, world.gasPct - CONFIG.supplies.gasPctPerJob);
+        // Gas now drains by real driving distance in driveToward, not
+        // here on completion - see CONFIG.supplies.gasPctPerBlock.
         const usedClientTrash = Boolean(visit.usedClientTrash && depositedCount > 0);
         const unauthorizedTrash = Boolean(usedClientTrash && client.disposalPref === 'HAUL_AWAY');
 
