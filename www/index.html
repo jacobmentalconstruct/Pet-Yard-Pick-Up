@@ -707,15 +707,19 @@
       margin-bottom: 4px;
     }
 
-    .map-mini-houses {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 1px;
-      margin-bottom: 5px;
+    .map-mini-stage {
+      position: relative;
+      width: 148px;
+      height: 116px;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
     }
 
     .map-mini-house {
+      position: absolute;
+      transform: translate(-50%, -50%);
       background: none;
       border: none;
       padding: 2px;
@@ -740,19 +744,13 @@
       opacity: 0.65;
     }
 
-    .map-mini-pois {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding-top: 4px;
-      border-top: 1px dashed rgba(45, 52, 42, 0.3);
-    }
-
     .map-mini-poi {
+      position: absolute;
+      transform: translate(-50%, -50%);
       display: flex;
       flex-direction: column;
       align-items: center;
+      pointer-events: none;
     }
 
     .map-mini-poi svg {
@@ -3224,6 +3222,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-maple',
+              localPos: { x: -25, y: -20 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3236,6 +3235,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-cedar',
+              localPos: { x: -25, y: -20 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3248,6 +3248,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-oakridge',
+              localPos: { x: -25, y: -20 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3260,6 +3261,7 @@
               timeSeconds: 8 * 60,
               maxBags: 0,
               areaId: 'area-cedar',
+              localPos: { x: 25, y: -20 },
               kind: 'STORE',
               note: ''
             },
@@ -3272,6 +3274,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-oakridge',
+              localPos: { x: 25, y: -20 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             },
@@ -3284,6 +3287,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-maple',
+              localPos: { x: 25, y: -20 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before anyone noticed.'
             }
@@ -4207,6 +4211,60 @@
         return copy;
       }
 
+      // A new client's area is weighted by inverse density - the emptier
+      // an area is relative to the fullest one, the bigger its slice of
+      // the roll - so growth drifts toward balance over time instead of
+      // landing uniformly or staying wherever it happened to start.
+      // Reuses pickWeightedKey rather than a parallel weighted-pick
+      // primitive. The densest area still keeps a +1 floor so it's never
+      // fully excluded from new growth.
+      function pickAreaForNewClient(currentWorld) {
+        const areas = CONFIG.areas.list;
+        const counts = {};
+        let maxCount = 0;
+        areas.forEach(function (a) {
+          const count = currentWorld.clients.filter(function (c) {
+            return c.areaId === a.id && (c.status === 'ACTIVE' || c.status === 'LEAD');
+          }).length;
+          counts[a.id] = count;
+          if (count > maxCount) maxCount = count;
+        });
+        const weights = {};
+        areas.forEach(function (a) {
+          weights[a.id] = (maxCount - counts[a.id]) + 1;
+        });
+        return pickWeightedKey(weights);
+      }
+
+      // Picks a small random (x,y) within an area's own local space (not a
+      // tile grid - this is open space, same as the office-centered area
+      // layout above it), rerolling a handful of times if it lands too
+      // close to another house or POI already in that area so icons never
+      // visually stack on the minimap. Giving up after a few tries (rather
+      // than looping forever) is fine - a slightly-close spot beats a
+      // stuck generator.
+      function assignLocalPosition(areaId, currentWorld) {
+        const halfW = 40;
+        const halfH = 32;
+        const minDist = 16;
+        const others = currentWorld.clients
+          .filter(function (c) { return c.areaId === areaId && c.localPos; })
+          .map(function (c) { return c.localPos; })
+          .concat(
+            CONFIG.disposal.locations
+              .filter(function (d) { return d.areaId === areaId && d.localPos; })
+              .map(function (d) { return d.localPos; })
+          );
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const candidate = { x: randomInt(-halfW, halfW), y: randomInt(-halfH, halfH) };
+          const tooClose = others.some(function (p) {
+            return Math.hypot(candidate.x - p.x, candidate.y - p.y) < minDist;
+          });
+          if (!tooClose) return candidate;
+        }
+        return { x: randomInt(-halfW, halfW), y: randomInt(-halfH, halfH) };
+      }
+
       function assignMapPosition(existingClients) {
         const occupied = new Set();
         for (let i = 0; i < existingClients.length; i++) {
@@ -4255,7 +4313,8 @@
         const mapPos = assignMapPosition(currentWorld.clients);
         const paletteIndex = (currentWorld.nextClientSeq + randomInt(0, 5)) % CONFIG.housePalettes.length;
         const disposalPref = Math.random() < CONFIG.waste.haulAwayLeadChance ? 'HAUL_AWAY' : 'ONSITE';
-        const areaId = pickRandom(CONFIG.areas.list).id;
+        const areaId = pickAreaForNewClient(currentWorld);
+        const localPos = assignLocalPosition(areaId, currentWorld);
 
         return {
           id: id,
@@ -4275,6 +4334,7 @@
           serviceDay: null,
           mapPos: mapPos,
           areaId: areaId,
+          localPos: localPos,
           paletteIndex: paletteIndex
         };
       }
@@ -4967,6 +5027,7 @@
             serviceDay: 1,
             mapPos: { x: 0, y: 0 },
             areaId: 'area-maple',
+            localPos: { x: -15, y: 15 },
             paletteIndex: 0
           },
           {
@@ -4986,6 +5047,7 @@
             serviceDay: 2,
             mapPos: { x: 1, y: 0 },
             areaId: 'area-maple',
+            localPos: { x: 15, y: 15 },
             paletteIndex: 1
           },
           {
@@ -5005,6 +5067,7 @@
             serviceDay: 3,
             mapPos: { x: 0, y: 1 },
             areaId: 'area-cedar',
+            localPos: { x: -15, y: 15 },
             paletteIndex: 3
           },
           {
@@ -5024,6 +5087,7 @@
             serviceDay: 4,
             mapPos: { x: 1, y: 1 },
             areaId: 'area-cedar',
+            localPos: { x: 15, y: 15 },
             paletteIndex: 2
           },
           {
@@ -5043,6 +5107,7 @@
             serviceDay: null,
             mapPos: { x: 0, y: 2 },
             areaId: 'area-oakridge',
+            localPos: { x: -15, y: 15 },
             paletteIndex: 5
           },
           {
@@ -5062,6 +5127,7 @@
             serviceDay: null,
             mapPos: { x: 1, y: 2 },
             areaId: 'area-oakridge',
+            localPos: { x: 15, y: 15 },
             paletteIndex: 4
           }
         ];
@@ -7382,6 +7448,10 @@
           if (!Number.isInteger(c.dogs) || c.dogs < 1 || c.dogs > 3) return null;
           const yardSize = CONFIG.yardSizes[c.yardSize] ? c.yardSize : 'Small';
           const difficulty = CONFIG.generation.difficultyPresets[c.difficulty] ? c.difficulty : 'Medium';
+          const migratedAreaId = getAreaById(c.areaId) ? c.areaId : CONFIG.areas.list[i % CONFIG.areas.list.length].id;
+          const migratedLocalPos = (c.localPos && Number.isInteger(c.localPos.x) && Number.isInteger(c.localPos.y))
+            ? { x: c.localPos.x, y: c.localPos.y }
+            : assignLocalPosition(migratedAreaId, { clients: clients });
           if (c.status !== 'LEAD' && c.status !== 'ACTIVE' && c.status !== 'CANCELLED' && c.status !== 'ON_CALL') return null;
           if (!c.mapPos || !Number.isInteger(c.mapPos.x) || !Number.isInteger(c.mapPos.y)) return null;
 
@@ -7406,7 +7476,8 @@
               ? c.serviceDay
               : (c.status === 'ACTIVE' ? (i % CONFIG.seasons.daysPerSeason) + 1 : null),
             mapPos: { x: c.mapPos.x, y: c.mapPos.y },
-            areaId: getAreaById(c.areaId) ? c.areaId : CONFIG.areas.list[i % CONFIG.areas.list.length].id,
+            areaId: migratedAreaId,
+            localPos: migratedLocalPos,
             paletteIndex: Number.isInteger(c.paletteIndex) ? c.paletteIndex : (i % CONFIG.housePalettes.length)
           };
           clients.push(migratedClient);
@@ -8591,6 +8662,20 @@
             '<text x="' + officePos.x + '" y="' + officePos.y + '" text-anchor="middle" dominant-baseline="central" fill="var(--win-bar-text)" font-size="13" font-weight="600">Office</text>' +
           '</svg>';
 
+        // Local positions (client.localPos / disp.localPos) live in a small
+        // open-space coordinate system per area, +/-40 x and +/-32 y - not
+        // a tile grid, just points. Map each into a percentage position
+        // inside the fixed-size stage below.
+        const localHalfW = 40;
+        const localHalfH = 32;
+        function localToPct(pos) {
+          const p = pos || { x: 0, y: 0 };
+          return {
+            leftPct: ((p.x + localHalfW) / (localHalfW * 2) * 100).toFixed(1),
+            topPct: ((p.y + localHalfH) / (localHalfH * 2) * 100).toFixed(1)
+          };
+        }
+
         const nodesHtml = areas.map(function (area) {
           const p = areaScreenPos(area);
           const leftPct = (p.x / viewW * 100).toFixed(2);
@@ -8601,10 +8686,14 @@
           });
 
           // Same house icon and disposal-bin icon the route screen already
-          // draws - this minimap is a small reuse of those, not new art.
+          // draws - this minimap is a small reuse of those, not new art -
+          // now placed at each client/disposal's real localPos instead of
+          // just wrapped in a row.
           const housesHtml = houses.map(function (c) {
+            const pct = localToPct(c.localPos);
             return (
               '<button type="button" class="map-mini-house' + (c.status === 'LEAD' ? ' is-lead' : '') + '"' +
+                ' style="left:' + pct.leftPct + '%; top:' + pct.topPct + '%;"' +
                 ' data-action="open-map-house" data-id="' + escapeHtml(c.id) + '"' +
                 ' aria-label="' + escapeHtml(c.name) + '">' +
                 svgHouseIcon(c.paletteIndex, false) +
@@ -8614,8 +8703,9 @@
 
           const poisHtml = amenities.map(function (d) {
             const kindLabel = d.kind === 'GAS' ? 'Gas' : (d.kind === 'STORE' ? 'Store' : 'Park');
+            const pct = localToPct(d.localPos);
             return (
-              '<span class="map-mini-poi" title="' + escapeHtml(d.name) + '">' +
+              '<span class="map-mini-poi" style="left:' + pct.leftPct + '%; top:' + pct.topPct + '%;" title="' + escapeHtml(d.name) + '">' +
                 svgDisposalBinIcon(d.kind) +
                 '<span class="map-mini-poi-label">' + kindLabel + '</span>' +
               '</span>'
@@ -8625,8 +8715,7 @@
           return (
             '<div class="map-area-card" style="left:' + leftPct + '%; top:' + topPct + '%;">' +
               '<div class="map-area-name">' + escapeHtml(area.name) + '</div>' +
-              '<div class="map-mini-houses">' + housesHtml + '</div>' +
-              '<div class="map-mini-pois">' + poisHtml + '</div>' +
+              '<div class="map-mini-stage">' + housesHtml + poisHtml + '</div>' +
             '</div>'
           );
         }).join('');
