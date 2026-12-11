@@ -3170,6 +3170,7 @@
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
         dogBlockNoticeAtMs: null, // guards the dog-blocked notice's auto-clear timeout against a newer notice replacing it
         settingsOpen: false,
+        lastOverlaySignature: null, // which overlay (if any) render() last drew, so a repeat render of the same one skips its entrance animation
         settingsTab: 'audio',
         previewSongKey: null, // which song (if any) the settings panel is currently auditioning
         fxList: [],
@@ -6088,6 +6089,9 @@
           world.truckBags += bagsAdded;
           world.bagSupply = Math.max(0, world.bagSupply - bagsAdded);
         }
+        // One pair of gloves per completed job, regardless of pile count -
+        // unlike bags this never blocks starting a job, it's just worn out.
+        world.gloveSupply = Math.max(0, world.gloveSupply - 1);
         const usedClientTrash = Boolean(visit.usedClientTrash && depositedCount > 0);
         const unauthorizedTrash = Boolean(usedClientTrash && client.disposalPref === 'HAUL_AWAY');
 
@@ -9019,6 +9023,30 @@
         if (world.ui === 'YARD') {
           rebuildCellCache();
         }
+
+        // render() replaces the whole app's innerHTML every time (cart +/-
+        // taps included), so a fresh .overlay-backdrop/.overlay-card node is
+        // created on every single tick - and since CSS `animation` (unlike
+        // `transition`) always restarts on a freshly-inserted element, the
+        // modal's entrance pop replayed on every cart or gas-stepper click.
+        // Only replay it when the open overlay actually changed identity;
+        // repeat renders of the same overlay get it suppressed.
+        const overlaySignature = uiState.locationScreenId
+          ? 'location:' + uiState.locationScreenId
+          : uiState.settingsOpen
+            ? 'settings'
+            : uiState.confirmModal
+              ? 'confirm:' + uiState.confirmModal.type
+              : (world.ui === 'JOB_SUMMARY' || world.ui === 'DAILY_RECEIPT')
+                ? 'screen:' + world.ui
+                : null;
+        if (overlaySignature && overlaySignature === uiState.lastOverlaySignature) {
+          const overlayEls = root.querySelectorAll('.overlay-backdrop, .overlay-card');
+          for (let i = 0; i < overlayEls.length; i++) {
+            overlayEls[i].style.animation = 'none';
+          }
+        }
+        uiState.lastOverlaySignature = overlaySignature;
       }
 
       /* --- SINGLE DELEGATED CLICK/TAP HANDLER --- */
