@@ -3079,6 +3079,28 @@
           }
         },
 
+        // Named clusters of houses, isolated from each other in the (future)
+        // map view and connected back to the office by a single bottleneck
+        // each - no cluster-to-cluster links yet, office stays the one hub
+        // for now. x/y are real 2D coordinates (not the old 2-wide ladder)
+        // used for getNodeCoords/estimateTravelSeconds below; keeping office
+        // at (0,0) and areas a few "blocks" out in different directions
+        // means straight-line distance through this shared space already
+        // approximates the office-to-area-to-office bottleneck path, with
+        // no separate pathfinding needed.
+        areas: {
+          list: [
+            { id: 'area-maple', name: 'Maple Lane', x: -5, y: -4 },
+            { id: 'area-cedar', name: 'Cedar Court', x: 5, y: -4 },
+            { id: 'area-oakridge', name: 'Oakridge Ave', x: 0, y: 5 }
+          ],
+          connectors: [
+            { from: 'OFFICE', to: 'area-maple' },
+            { from: 'OFFICE', to: 'area-cedar' },
+            { from: 'OFFICE', to: 'area-oakridge' }
+          ]
+        },
+
         disposal: {
           // Any bags still in the truck at day's end get tossed for free at
           // the office - they don't carry over - but leaving more than the
@@ -3094,7 +3116,7 @@
               costPerBagCents: 40,
               timeSeconds: 8 * 60,
               maxBags: null,
-              mapX: 0,
+              areaId: 'area-maple',
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3106,7 +3128,7 @@
               costPerBagCents: 0,
               timeSeconds: 8 * 60,
               maxBags: 0,
-              mapX: 1,
+              areaId: 'area-cedar',
               kind: 'STORE',
               note: ''
             },
@@ -3118,7 +3140,7 @@
               costPerBagCents: 0,
               timeSeconds: 6 * 60,
               maxBags: 4,
-              mapX: 0,
+              areaId: 'area-oakridge',
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             }
@@ -4090,6 +4112,7 @@
         const mapPos = assignMapPosition(currentWorld.clients);
         const paletteIndex = (currentWorld.nextClientSeq + randomInt(0, 5)) % CONFIG.housePalettes.length;
         const disposalPref = Math.random() < CONFIG.waste.haulAwayLeadChance ? 'HAUL_AWAY' : 'ONSITE';
+        const areaId = pickRandom(CONFIG.areas.list).id;
 
         return {
           id: id,
@@ -4108,6 +4131,7 @@
           lastScheduledDay: 0,
           serviceDay: null,
           mapPos: mapPos,
+          areaId: areaId,
           paletteIndex: paletteIndex
         };
       }
@@ -4799,6 +4823,7 @@
             usedWasteTiles: [],
             serviceDay: 1,
             mapPos: { x: 0, y: 0 },
+            areaId: 'area-maple',
             paletteIndex: 0
           },
           {
@@ -4817,6 +4842,7 @@
             usedWasteTiles: [],
             serviceDay: 2,
             mapPos: { x: 1, y: 0 },
+            areaId: 'area-maple',
             paletteIndex: 1
           },
           {
@@ -4835,6 +4861,7 @@
             usedWasteTiles: [],
             serviceDay: 3,
             mapPos: { x: 0, y: 1 },
+            areaId: 'area-cedar',
             paletteIndex: 3
           },
           {
@@ -4853,6 +4880,7 @@
             usedWasteTiles: [],
             serviceDay: 4,
             mapPos: { x: 1, y: 1 },
+            areaId: 'area-cedar',
             paletteIndex: 2
           },
           {
@@ -4871,6 +4899,7 @@
             usedWasteTiles: [],
             serviceDay: null,
             mapPos: { x: 0, y: 2 },
+            areaId: 'area-oakridge',
             paletteIndex: 5
           },
           {
@@ -4889,6 +4918,7 @@
             usedWasteTiles: [],
             serviceDay: null,
             mapPos: { x: 1, y: 2 },
+            areaId: 'area-oakridge',
             paletteIndex: 4
           }
         ];
@@ -4979,6 +5009,10 @@
         return world.yardsByClientId[client.id];
       }
 
+      function getAreaById(areaId) {
+        return CONFIG.areas.list.find(function (a) { return a.id === areaId; }) || null;
+      }
+
       function getNodeCoords(nodeId) {
         if (!nodeId || nodeId === 'OFFICE') return { x: 0, y: -1 };
         const client = getClientById(nodeId);
@@ -4992,7 +5026,13 @@
               maxClientRow = c.mapPos.y;
             }
           }
-          return { x: typeof disp.mapX === 'number' ? disp.mapX : 0, y: maxClientRow + 1 };
+          // Each disposal location gets its own column by area index so two
+          // locations never collide on the same cell for travel-time math
+          // (they used to: GAS and PARK both had mapX 0). This keeps the
+          // existing travel-time scale untouched - the real area x/y above
+          // is for the future map view, not this estimate.
+          const areaIndex = CONFIG.areas.list.findIndex(function (a) { return a.id === disp.areaId; });
+          return { x: areaIndex >= 0 ? areaIndex : 0, y: maxClientRow + 1 };
         }
         return { x: 0, y: 0 };
       }
@@ -7206,6 +7246,7 @@
               ? c.serviceDay
               : (c.status === 'ACTIVE' ? (i % CONFIG.seasons.daysPerSeason) + 1 : null),
             mapPos: { x: c.mapPos.x, y: c.mapPos.y },
+            areaId: getAreaById(c.areaId) ? c.areaId : CONFIG.areas.list[i % CONFIG.areas.list.length].id,
             paletteIndex: Number.isInteger(c.paletteIndex) ? c.paletteIndex : (i % CONFIG.housePalettes.length)
           };
           clients.push(migratedClient);
