@@ -765,6 +765,36 @@
       margin-top: 1px;
     }
 
+    .neighborhood-poc-btn {
+      margin-top: 8px;
+    }
+
+    .neighborhood-poc-wrap {
+      position: relative;
+      width: 100%;
+      padding-bottom: 68.2%;
+      margin: 4px 0 12px;
+      border: 2px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--map-turf);
+    }
+
+    .neighborhood-poc-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .poc-distance-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
     /* =========================================
        CLIENT MANAGER — RETRO COMPUTER WINDOW
        ========================================= */
@@ -5471,6 +5501,21 @@
         render();
       }
 
+      // Visual proof-of-concept for the backbone+spur neighborhood road
+      // primitive - see GAME_RULES.md section 10. Reached from a button on
+      // the Map screen; not yet part of normal play.
+      function openNeighborhoodPoc() {
+        if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
+        world.ui = 'NEIGHBORHOOD_POC';
+        saveCheckpoint();
+        render();
+      }
+
+      function closeNeighborhoodPoc() {
+        world.ui = 'MAP';
+        render();
+      }
+
       function returnToOfficeRoom() {
         if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
         world.ui = 'OFFICE_ROOM';
@@ -8821,11 +8866,215 @@
                 nodesHtml +
               '</div>' +
               '<div class="empty-note">Each area connects back to the office through a single road. Tap a house for details.</div>' +
+              '<button type="button" class="btn btn-secondary btn-block neighborhood-poc-btn" data-action="open-neighborhood-poc">Preview: Maple Lane landscape (experimental)</button>' +
             '</div>' +
 
             '<footer class="office-footer">' +
               '<div class="save-note-row">' +
                 '<span class="save-note">Auto-saves progress, waste &amp; vehicle bags.</span>' +
+              '</div>' +
+            '</footer>' +
+          '</main>'
+        );
+      }
+
+      /* --- NEIGHBORHOOD POC (Maple Lane) — backbone + spur road primitive.
+         See GAME_RULES.md section 10. The backbone is a persistent path
+         from this area's office-exit point through its static POIs
+         (CONFIG.disposal.locations) - it never depends on, and never
+         regenerates from, the client population. Each house attaches via
+         a spur: a straight line to the nearest point on the backbone,
+         computed fresh from that house's real localPos every render. */
+
+      function orderStopsNearestNeighbor(startLocal, stops) {
+        const remaining = stops.slice();
+        const order = [];
+        let current = startLocal;
+        while (remaining.length) {
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          remaining.forEach(function (s, i) {
+            const dist = Math.hypot(s.local.x - current.x, s.local.y - current.y);
+            if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+          });
+          const next = remaining.splice(bestIdx, 1)[0];
+          order.push(next);
+          current = next.local;
+        }
+        return order;
+      }
+
+      function projectPointToSegment(p, a, b) {
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const lenSq = abx * abx + aby * aby;
+        let t = lenSq > 0 ? ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq : 0;
+        t = clamp(t, 0, 1);
+        const proj = { x: a.x + t * abx, y: a.y + t * aby };
+        return { proj: proj, t: t, dist: Math.hypot(p.x - proj.x, p.y - proj.y) };
+      }
+
+      function buildAreaBackbone(areaId, entryLocal) {
+        const pois = CONFIG.disposal.locations.filter(function (d) { return d.areaId === areaId; });
+        const stops = [{ local: entryLocal, kind: 'ENTRY', ref: null }].concat(
+          orderStopsNearestNeighbor(entryLocal, pois.map(function (d) {
+            return { local: d.localPos, kind: 'POI', ref: d };
+          }))
+        );
+        const cumDist = [0];
+        for (let i = 1; i < stops.length; i++) {
+          cumDist.push(cumDist[i - 1] + Math.hypot(
+            stops[i].local.x - stops[i - 1].local.x,
+            stops[i].local.y - stops[i - 1].local.y
+          ));
+        }
+        return { stops: stops, cumDist: cumDist };
+      }
+
+      function attachToBackbone(backbone, local) {
+        let best = null;
+        for (let i = 0; i < backbone.stops.length - 1; i++) {
+          const a = backbone.stops[i].local;
+          const b = backbone.stops[i + 1].local;
+          const r = projectPointToSegment(local, a, b);
+          const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+          const distAlongBackbone = backbone.cumDist[i] + r.t * segLen;
+          if (!best || r.dist < best.spurLength) {
+            best = { attach: r.proj, spurLength: r.dist, distAlongBackbone: distAlongBackbone };
+          }
+        }
+        return best || { attach: { x: 0, y: 0 }, spurLength: 0, distAlongBackbone: 0 };
+      }
+
+      function placeIconAt(svgMarkup, w, h, cx, cy) {
+        return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')">' + svgMarkup + '</g>';
+      }
+
+      function renderNeighborhoodPocHtml() {
+        const areaId = 'area-maple';
+        const area = getAreaById(areaId);
+        const STAGE_W = 440;
+        const STAGE_H = 300;
+        const SCALE_X = 4.5;
+        const SCALE_Y = 3.4375;
+        const CX = STAGE_W / 2;
+        const CY = STAGE_H / 2;
+        // Where this area's road meets the office-bound road - hand-picked
+        // clear of existing POIs/houses, same spirit as CONFIG.areas' x/y.
+        const entryLocal = { x: 40, y: 0 };
+
+        function toStage(p) {
+          return { x: CX + p.x * SCALE_X, y: CY + p.y * SCALE_Y };
+        }
+
+        const backbone = buildAreaBackbone(areaId, entryLocal);
+        const houses = world.clients.filter(function (c) {
+          return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD');
+        });
+
+        // Ground: a decorative organic backdrop (style reference only - not
+        // tied to any real geometry), same recipe as the Maple Lane sample.
+        const groundHtml =
+          '<path d="M 42,64 C 120,30 310,26 392,62 C 434,114 430,230 388,272 C 312,298 110,296 48,264 C 14,210 12,116 42,64 Z" fill="rgba(42,54,38,0.14)"/>' +
+          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="#b3cf99" stroke="#2c352c" stroke-width="2.5"/>' +
+          '<path d="M 68,78 C 138,52 296,50 368,78 C 398,118 396,204 364,238 C 296,262 128,260 72,234 C 46,192 44,118 68,78 Z" fill="#c0d9a7" opacity="0.55"/>';
+
+        const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
+        const backboneD = 'M ' + backboneStage.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L ');
+        const roadHtml =
+          '<path d="' + backboneD + '" fill="none" stroke="#c9b08a" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="' + backboneD + '" fill="none" stroke="#363c3a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="' + backboneD + '" fill="none" stroke="#6e7370" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="' + backboneD + '" fill="none" stroke="#f2e3c6" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 7"/>';
+
+        const attachments = houses.map(function (c) { return attachToBackbone(backbone, c.localPos); });
+        const spursHtml = houses.map(function (c, i) {
+          const house = toStage(c.localPos);
+          const attach = toStage(attachments[i].attach);
+          return (
+            '<path d="M ' + house.x.toFixed(1) + ',' + house.y.toFixed(1) + ' L ' + attach.x.toFixed(1) + ',' + attach.y.toFixed(1) + '" stroke="#cfa97b" stroke-width="7" stroke-linecap="round"/>' +
+            '<path d="M ' + house.x.toFixed(1) + ',' + house.y.toFixed(1) + ' L ' + attach.x.toFixed(1) + ',' + attach.y.toFixed(1) + '" stroke="#f0e6cf" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round"/>'
+          );
+        }).join('');
+
+        const nodeDotsHtml = backbone.stops.map(function (s) {
+          const p = toStage(s.local);
+          return placeIconAt(svgPathNodeIcon('default'), 24, 24, p.x, p.y);
+        }).join('') + attachments.map(function (a) {
+          const p = toStage(a.attach);
+          return placeIconAt(svgPathNodeIcon('default'), 24, 24, p.x, p.y);
+        }).join('');
+
+        const props = [];
+        backbone.stops.forEach(function (s) {
+          if (s.kind !== 'POI') return;
+          const p = toStage(s.local);
+          props.push({ y: p.y - 30, html: placeIconAt(svgDisposalBinIcon(s.ref.kind), 36, 36, p.x, p.y - 30) });
+        });
+        houses.forEach(function (c) {
+          const p = toStage(c.localPos);
+          props.push({ y: p.y, html: placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y) });
+        });
+        // Decorative scenery only - placed in open space away from every
+        // real node/spur, no mechanical meaning.
+        [{ x: -35, y: -28 }, { x: -35, y: 28 }].forEach(function (localPt) {
+          const p = toStage(localPt);
+          props.push({ y: p.y, html: placeIconAt(svgMapTreeIcon('MAPLE'), 48, 56, p.x, p.y) });
+        });
+        (function () {
+          const p = toStage({ x: 35, y: 25 });
+          props.push({ y: p.y, html: placeIconAt(svgRockClusterIcon(), 64, 40, p.x, p.y) });
+        })();
+        (function () {
+          const p = toStage({ x: -30, y: -12 });
+          props.push({ y: p.y - 40, html: placeIconAt(svgDirtPatchIcon(), 64, 36, p.x, p.y - 40) });
+        })();
+        props.sort(function (a, b) { return a.y - b.y; });
+        const propsHtml = props.map(function (p) { return p.html; }).join('');
+
+        const entryStage = toStage(entryLocal);
+        const signpostHtml = placeIconAt(svgSignpostIcon('To Office'), 64, 44, entryStage.x, entryStage.y - 46);
+        const bannerHtml = placeIconAt(svgAreaBannerIcon(area ? area.name : 'Maple Lane'), 180, 40, CX, 22);
+
+        const svgHtml =
+          '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + STAGE_W + ' ' + STAGE_H + '" fill="none" aria-label="' + escapeHtml(area ? area.name : 'Maple Lane') + ' neighborhood">' +
+            '<g id="poc-ground">' + groundHtml + '</g>' +
+            '<g id="poc-road">' + roadHtml + '</g>' +
+            '<g id="poc-spurs">' + spursHtml + '</g>' +
+            '<g id="poc-nodes">' + nodeDotsHtml + '</g>' +
+            '<g id="poc-props">' + propsHtml + '</g>' +
+            '<g id="poc-labels">' + signpostHtml + bannerHtml + '</g>' +
+          '</svg>';
+
+        const distanceRowsHtml = houses.map(function (c, i) {
+          const a = attachments[i];
+          const totalToOffice = a.spurLength + a.distAlongBackbone;
+          return (
+            '<li>' + escapeHtml(c.name) + ' — driveway ' + a.spurLength.toFixed(1) +
+            ', along road ' + a.distAlongBackbone.toFixed(1) +
+            ' to office exit, ' + totalToOffice.toFixed(1) + ' total (local units - not yet converted to gas blocks)</li>'
+          );
+        }).join('');
+
+        return (
+          '<main class="office-window view-transition">' +
+            '<header class="office-titlebar">' +
+              '<span class="office-titlebar-brand">' +
+                svgPawIcon(15, '#9fe08b') +
+                '<span>Pet Yard Pick-Up — Neighborhood (POC)</span>' +
+              '</span>' +
+              '<button type="button" class="office-back-btn" data-action="close-neighborhood-poc">&larr; Map</button>' +
+            '</header>' +
+
+            '<div class="office-body">' +
+              '<div class="neighborhood-poc-wrap">' + svgHtml + '</div>' +
+              '<div class="empty-note">Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.</div>' +
+              (distanceRowsHtml ? '<ul class="poc-distance-list">' + distanceRowsHtml + '</ul>' : '') +
+            '</div>' +
+
+            '<footer class="office-footer">' +
+              '<div class="save-note-row">' +
+                '<span class="save-note">Visual proof-of-concept - see GAME_RULES.md section 10.</span>' +
               '</div>' +
             '</footer>' +
           '</main>'
@@ -9432,6 +9681,134 @@
             '<rect x="25" y="26" width="7" height="5" rx="1" fill="#6b4b2e" stroke="#2d2014" stroke-width="1.2"/>' +
             '<rect x="27" y="6" width="3.5" height="20" rx="1" fill="#d9b26f" stroke="#47301b" stroke-width="1"/>' +
             '<circle cx="28.8" cy="22.5" r="1.3" fill="#47301b"/>' +
+          '</svg>'
+        );
+      }
+
+      /* --- OVERWORLD MAP ICONS (Maple Lane POC) ---
+         Copied from assets/svg-reference-library/icon_visual_asset_library.md -
+         see GAME_RULES.md section 10. Only the variant/species geometry
+         actually drafted there is implemented; others fall back to it. */
+      function svgPathNodeIcon(state) {
+        if (state === 'active') {
+          return (
+            '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<ellipse cx="12" cy="19.5" rx="7" ry="2.5" fill="rgba(42,54,38,0.18)"/>' +
+              '<circle cx="12" cy="11.5" r="8" fill="#f7f3e8" stroke="#2c352c" stroke-width="2"/>' +
+              '<circle cx="12" cy="11.5" r="5" fill="#e6b85c" stroke="#b5523b" stroke-width="1.5"/>' +
+              '<circle cx="12" cy="11.5" r="2" fill="#b5523b"/>' +
+            '</svg>'
+          );
+        }
+        if (state === 'done') {
+          return (
+            '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+              '<ellipse cx="12" cy="19.5" rx="7" ry="2.5" fill="rgba(42,54,38,0.18)"/>' +
+              '<circle cx="12" cy="11.5" r="8" fill="#f7f3e8" stroke="#2c352c" stroke-width="2"/>' +
+              '<circle cx="12" cy="11.5" r="5.5" fill="#3a8652"/>' +
+              '<path d="M9.2 11.6l2 2 3.8-3.8" stroke="#f7f3e8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '</svg>'
+          );
+        }
+        return (
+          '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+            '<ellipse cx="12" cy="19.5" rx="7" ry="2.5" fill="rgba(42,54,38,0.18)"/>' +
+            '<circle cx="12" cy="11.5" r="8" fill="#f7f3e8" stroke="#2c352c" stroke-width="2"/>' +
+            '<circle cx="12" cy="11.5" r="4.5" fill="#8f9694"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgMapTreeIcon(species) {
+        if (species === 'CEDAR') {
+          return (
+            '<svg width="48" height="56" viewBox="0 0 48 56" fill="none" aria-hidden="true">' +
+              '<ellipse cx="24" cy="49" rx="12" ry="4" fill="rgba(42,54,38,0.16)"/>' +
+              '<rect x="21" y="38" width="6" height="11" rx="1.5" fill="#6b4b2e" stroke="#3b2615" stroke-width="2"/>' +
+              '<polygon points="24,4 13,20 35,20" fill="#3a6349" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+              '<polygon points="24,13 10,31 38,31" fill="#3a6349" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+              '<polygon points="24,22 7,41 41,41" fill="#3a6349" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+              '<path d="M24 9l-5 8M24 18l-7 9" stroke="#548565" stroke-width="1.8" stroke-linecap="round"/>' +
+            '</svg>'
+          );
+        }
+        if (species === 'OAK') {
+          return (
+            '<svg width="48" height="56" viewBox="0 0 48 56" fill="none" aria-hidden="true">' +
+              '<ellipse cx="24" cy="49" rx="14" ry="4" fill="rgba(42,54,38,0.16)"/>' +
+              '<path d="M20 33h8l1.5 16h-11L20 33Z" fill="#7c5030" stroke="#3b2615" stroke-width="2" stroke-linejoin="round"/>' +
+              '<circle cx="15" cy="24" r="10" fill="#4f7c3c" stroke="#2c352c" stroke-width="2"/>' +
+              '<circle cx="33" cy="24" r="10" fill="#4f7c3c" stroke="#2c352c" stroke-width="2"/>' +
+              '<circle cx="24" cy="17" r="12" fill="#4f7c3c" stroke="#2c352c" stroke-width="2"/>' +
+              '<circle cx="24" cy="23" r="10" fill="#4f7c3c"/>' +
+              '<path d="M18 12c3-2 7-2 10 0" stroke="#78ab5e" stroke-width="2.2" stroke-linecap="round"/>' +
+            '</svg>'
+          );
+        }
+        return (
+          '<svg width="48" height="56" viewBox="0 0 48 56" fill="none" aria-hidden="true">' +
+            '<ellipse cx="24" cy="49" rx="13" ry="4" fill="rgba(42,54,38,0.16)"/>' +
+            '<rect x="20.5" y="31" width="7" height="18" rx="2" fill="#7c5030" stroke="#3b2615" stroke-width="2"/>' +
+            '<path d="M24 6c-6 0-10 4-11 9-4 1-7 5-6 10 1 5 5 8 10 8h14c5 0 9-3 10-8 1-5-2-9-6-10-1-5-5-9-11-9Z" fill="#b5523b" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M17 15c2-3 5-5 8-5" stroke="#d9704a" stroke-width="2.2" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgRockClusterIcon() {
+        // Only variant 0's geometry has been drafted so far.
+        return (
+          '<svg width="64" height="40" viewBox="0 0 64 40" fill="none" aria-hidden="true">' +
+            '<ellipse cx="32" cy="35" rx="26" ry="4" fill="rgba(42,54,38,0.16)"/>' +
+            '<path d="M18 31c-2-10 4-22 14-23 11-1 18 8 17 19-1 5-6 7-15 7H22c-3 0-4-1-4-3Z" fill="#7d8482" stroke="#363c3a" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M8 33c-1-6 3-13 9-14 6-1 11 4 10 11-1 4-4 5-10 5H11c-2 0-3-1-3-2Z" fill="#8f9694" stroke="#363c3a" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M39 34c-1-5 3-10 8-10 5 0 9 3 9 8 0 3-3 4-8 4h-6c-2 0-3-1-3-2Z" fill="#9ea6a4" stroke="#363c3a" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M25 14c4-2 8-2 12 0" stroke="#c7cecc" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M13 24c2-1.5 5-1.5 7 0" stroke="#c7cecc" stroke-width="1.8" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgDirtPatchIcon() {
+        // Only variant 0's geometry has been drafted so far.
+        return (
+          '<svg width="64" height="36" viewBox="0 0 64 36" fill="none" aria-hidden="true">' +
+            '<path d="M12 22c-4-6 3-14 15-15 11-1 24 2 27 9 3 6-4 13-16 14-12 1-22-2-26-8Z" fill="#c9b08a" opacity="0.88"/>' +
+            '<ellipse cx="24" cy="18" rx="6" ry="3" fill="#b89b72" opacity="0.7"/>' +
+            '<circle cx="38" cy="15" r="2" fill="#9c7e54" opacity="0.65"/>' +
+            '<circle cx="44" cy="22" r="1.6" fill="#9c7e54" opacity="0.65"/>' +
+            '<circle cx="19" cy="24" r="1.5" fill="#9c7e54" opacity="0.65"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgSignpostIcon(label) {
+        const text = label || 'To Office';
+        return (
+          '<svg width="64" height="44" viewBox="0 0 64 44" fill="none" aria-hidden="true">' +
+            '<ellipse cx="22" cy="39" rx="10" ry="3" fill="rgba(42,54,38,0.16)"/>' +
+            '<rect x="19" y="10" width="6" height="29" rx="1.5" fill="#7c5030" stroke="#3b2615" stroke-width="2"/>' +
+            '<polygon points="8,13 50,13 59,20 50,27 8,27" fill="#cfa97b" stroke="#3b2615" stroke-width="2" stroke-linejoin="round"/>' +
+            '<circle cx="22" cy="16.2" r="1" fill="#3b2615"/>' +
+            '<circle cx="22" cy="23.8" r="1" fill="#3b2615"/>' +
+            '<text x="32" y="22.5" font-size="7.2" font-weight="800" fill="#3b2615" text-anchor="middle" font-family="\'Avenir Next\',\'Segoe UI\',sans-serif">' + escapeHtml(text) + '</text>' +
+            '<path d="M16 39c-1-3-3-4-4-4M28 39c1-3 3-4 4-4M22 39v-4" stroke="#4f7c3c" stroke-width="1.8" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgAreaBannerIcon(text) {
+        const label = (text || '').toUpperCase();
+        return (
+          '<svg width="180" height="40" viewBox="0 0 180 40" fill="none" aria-hidden="true">' +
+            '<ellipse cx="90" cy="35" rx="68" ry="3.5" fill="rgba(42,54,38,0.14)"/>' +
+            '<polygon points="4,10 28,10 28,34 4,34 12,22" fill="#c7b88f" stroke="#3a2817" stroke-width="2" stroke-linejoin="round"/>' +
+            '<polygon points="176,10 152,10 152,34 176,34 168,22" fill="#c7b88f" stroke="#3a2817" stroke-width="2" stroke-linejoin="round"/>' +
+            '<polygon points="22,29 28,34 28,29" fill="#8c7a56"/>' +
+            '<polygon points="158,29 152,34 152,29" fill="#8c7a56"/>' +
+            '<rect x="22" y="5" width="136" height="24" rx="3" fill="#e8dfc4" stroke="#3a2817" stroke-width="2"/>' +
+            '<rect x="26" y="8.5" width="128" height="17" rx="1.5" fill="none" stroke="#c7b88f" stroke-width="1.2"/>' +
+            '<text x="90" y="21" font-size="11.5" font-weight="800" letter-spacing="0.06em" fill="#2c352c" text-anchor="middle" font-family="\'Avenir Next\',\'Trebuchet MS\',\'Segoe UI\',sans-serif">' + escapeHtml(label) + '</text>' +
           '</svg>'
         );
       }
@@ -10283,6 +10660,11 @@
           uiState.renderedYardKey = null;
           uiState.cellCache = null;
           html = renderMapHtml();
+        } else if (world.ui === 'NEIGHBORHOOD_POC') {
+          stopYardDogTimer();
+          uiState.renderedYardKey = null;
+          uiState.cellCache = null;
+          html = renderNeighborhoodPocHtml();
         } else if (world.ui === 'ROUTE') {
           stopYardDogTimer();
           uiState.renderedYardKey = null;
@@ -10574,6 +10956,10 @@
           openMap();
         } else if (action === 'close-map') {
           returnToOfficeRoom();
+        } else if (action === 'open-neighborhood-poc') {
+          openNeighborhoodPoc();
+        } else if (action === 'close-neighborhood-poc') {
+          closeNeighborhoodPoc();
         } else if (action === 'open-map-house') {
           const mapHouseId = target.getAttribute('data-id');
           const mapHouseClient = getClientById(mapHouseId);
