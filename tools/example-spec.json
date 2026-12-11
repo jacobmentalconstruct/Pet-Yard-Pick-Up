@@ -1,0 +1,21 @@
+{
+  "model": "qwen2.5:7b",
+  "entities": [
+    { "id": "area-1", "kind": "area" },
+    { "id": "area-2", "kind": "area" }
+  ],
+  "fields": [
+    {
+      "field": "name",
+      "prompt": "Invent a short, cozy residential street name (like \"Maple Lane\" or \"Cedar Court\") for a small-town neighborhood game. Reply with just the street name, nothing else.",
+      "maxWords": 3,
+      "validate": "^[A-Za-z][A-Za-z '-]{1,24}$",
+      "unique": true
+    },
+    {
+      "field": "flavor",
+      "prompt": "Write one short, cozy sentence (under 14 words) describing the street called {name} in a small-town neighborhood. No quotes.",
+      "maxWords": 14
+    }
+  ]
+}
