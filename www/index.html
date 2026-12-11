@@ -3107,6 +3107,17 @@
           // threshold piled up draws a flat fine from the trash company.
           officeOverflowFineThresholdBags: 5,
           officeOverflowFineCents: 500,
+          // Scarcity rule for area content: every area gets its own Gas
+          // branch (same chain everywhere, like a real franchise - gas is
+          // never the scarce resource), but each area gets only ONE of
+          // Store or Park, never both. Store is the sole source of bags/
+          // gloves/treats restocking, so keeping it in exactly one area is
+          // what makes that trip meaningful; Park is a free dump+amenity
+          // convenience, fine to have in more than one place. Chains reuse
+          // the same name across instances; Parks are named after their
+          // own area/street. More location kinds (a vet, a dog park) can
+          // join this same areaId+kind pattern later, once a mechanic
+          // actually needs one - not adding any speculatively now.
           locations: [
             {
               id: 'disp-gas',
@@ -3117,6 +3128,30 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-maple',
+              kind: 'GAS',
+              note: 'Tossed the bags in the dumpster out back and topped off the tank.'
+            },
+            {
+              id: 'disp-gas-cedar',
+              name: 'Pitstop Gas & Go',
+              subtitle: 'Fuel up and toss your bags',
+              costBaseCents: 150,
+              costPerBagCents: 40,
+              timeSeconds: 8 * 60,
+              maxBags: null,
+              areaId: 'area-cedar',
+              kind: 'GAS',
+              note: 'Tossed the bags in the dumpster out back and topped off the tank.'
+            },
+            {
+              id: 'disp-gas-oakridge',
+              name: 'Pitstop Gas & Go',
+              subtitle: 'Fuel up and toss your bags',
+              costBaseCents: 150,
+              costPerBagCents: 40,
+              timeSeconds: 8 * 60,
+              maxBags: null,
+              areaId: 'area-oakridge',
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3143,6 +3178,18 @@
               areaId: 'area-oakridge',
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
+            },
+            {
+              id: 'disp-park-maple',
+              name: 'Maple Lane Park',
+              subtitle: 'Toss your bags, water fountain, bathroom',
+              costBaseCents: 0,
+              costPerBagCents: 0,
+              timeSeconds: 6 * 60,
+              maxBags: 4,
+              areaId: 'area-maple',
+              kind: 'PARK',
+              note: 'Tossed the bags in the park trash can before anyone noticed.'
             }
           ]
         },
@@ -5026,13 +5073,18 @@
               maxClientRow = c.mapPos.y;
             }
           }
-          // Each disposal location gets its own column by area index so two
-          // locations never collide on the same cell for travel-time math
-          // (they used to: GAS and PARK both had mapX 0). This keeps the
-          // existing travel-time scale untouched - the real area x/y above
-          // is for the future map view, not this estimate.
+          // Each disposal location gets its own column, spread by area
+          // index plus a slot within that area, so no two locations ever
+          // collide on the same cell for travel-time math (they used to:
+          // GAS and PARK both had mapX 0). The *3 spacing leaves room for
+          // a few locations per area without colliding with the next
+          // area's column. This keeps the existing travel-time scale
+          // untouched - the real area x/y above is for the future map
+          // view, not this estimate.
           const areaIndex = CONFIG.areas.list.findIndex(function (a) { return a.id === disp.areaId; });
-          return { x: areaIndex >= 0 ? areaIndex : 0, y: maxClientRow + 1 };
+          const sameAreaDisps = CONFIG.disposal.locations.filter(function (d) { return d.areaId === disp.areaId; });
+          const slotIndex = sameAreaDisps.findIndex(function (d) { return d.id === disp.id; });
+          return { x: (areaIndex >= 0 ? areaIndex : 0) * 3 + (slotIndex >= 0 ? slotIndex : 0), y: maxClientRow + 1 };
         }
         return { x: 0, y: 0 };
       }
@@ -5359,7 +5411,8 @@
       // toNodeId isn't the gas station. Gas itself drains per completed job
       // (see finishYard), not per second of driving.
       function driveToward(toNodeId, travelSecs) {
-        if (world.gasPct <= 0 && toNodeId !== 'disp-gas') {
+        const toDisp = getDisposalById(toNodeId);
+        if (world.gasPct <= 0 && !(toDisp && toDisp.kind === 'GAS')) {
           uiState.routeNotice = { text: "You're out of gas — head to the station!", isWarn: true };
           return false;
         }
@@ -5413,7 +5466,7 @@
         if (!disp) return;
         // The Gas Station dumpster is a once-a-day courtesy, not a repeatable
         // stop - unlike the Park, which has no daily cap on dumping at all.
-        if (dispId === 'disp-gas' && world.usedGasDumpToday) {
+        if (disp.kind === 'GAS' && world.usedGasDumpToday) {
           uiState.routeNotice = { text: 'Already used the dumpster today — once per day here. Try the Park instead.', isWarn: true };
           render();
           return;
@@ -5439,7 +5492,7 @@
         world.cashCents -= feeCents;
         world.dayStats.disposalSpentCents += feeCents;
         world.truckBags -= bagsToDrop;
-        if (dispId === 'disp-gas') {
+        if (disp.kind === 'GAS') {
           world.usedGasDumpToday = true;
         }
 
@@ -5577,7 +5630,8 @@
       }
 
       function buyDrink(optionId) {
-        if (world.location !== 'NEIGHBORHOOD' || (world.vehicleNode !== 'disp-store' && world.vehicleNode !== 'disp-gas')) return;
+        const hereDisp = getDisposalById(world.vehicleNode);
+        if (world.location !== 'NEIGHBORHOOD' || !hereDisp || (hereDisp.kind !== 'STORE' && hereDisp.kind !== 'GAS')) return;
         const opt = CONFIG.supplies.drinkOptions.filter(function (o) { return o.id === optionId; })[0];
         if (!opt) return;
         if (uiState.boughtDrinksThisVisit[optionId]) return; // row is disabled once bought - a stray tap no-ops
@@ -5596,7 +5650,8 @@
       }
 
       function useParkFountain() {
-        if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== 'disp-park') return;
+        const hereDisp = getDisposalById(world.vehicleNode);
+        if (world.location !== 'NEIGHBORHOOD' || !hereDisp || hereDisp.kind !== 'PARK') return;
         advanceTime(60);
         uiState.routeNotice = { text: 'Topped off at the water fountain. Refreshing.', isWarn: false };
         saveCheckpoint();
@@ -5605,7 +5660,9 @@
 
       function useLocationBathroom(dispId) {
         if (world.location !== 'NEIGHBORHOOD' || world.vehicleNode !== dispId) return;
-        const usedFlagKey = dispId === 'disp-gas' ? 'usedGasBathroomToday' : 'usedParkBathroomToday';
+        const disp = getDisposalById(dispId);
+        const isGas = disp && disp.kind === 'GAS';
+        const usedFlagKey = isGas ? 'usedGasBathroomToday' : 'usedParkBathroomToday';
         if (world[usedFlagKey]) {
           uiState.routeNotice = { text: 'Already been here today — once per day per place.', isWarn: true };
           render();
@@ -5613,7 +5670,7 @@
         }
         advanceTime(90);
         world[usedFlagKey] = true;
-        const text = dispId === 'disp-gas'
+        const text = isGas
           ? 'Used the gas station bathroom. Questionable, but functional.'
           : 'Used the park bathroom. Surprisingly clean.';
         uiState.routeNotice = { text: text, isWarn: false };
@@ -7474,8 +7531,8 @@
         );
       }
 
-      function svgDisposalBinIcon(id) {
-        const fill = id === 'disp-gas' ? '#587285' : (id === 'disp-store' ? '#8c6239' : '#4a7a51');
+      function svgDisposalBinIcon(kind) {
+        const fill = kind === 'GAS' ? '#587285' : (kind === 'STORE' ? '#8c6239' : '#4a7a51');
         return (
           '<svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">' +
             '<rect x="6" y="11" width="24" height="20" rx="3" fill="' + fill + '" stroke="#283128" stroke-width="2"/>' +
@@ -8834,7 +8891,7 @@
               ' data-node-id="' + escapeHtml(disp.id) + '"' +
               ' data-action="open-location" data-id="' + escapeHtml(disp.id) + '">' +
               (isHere ? '<span class="vehicle-tag">Truck here</span>' : '') +
-              svgDisposalBinIcon(disp.id) +
+              svgDisposalBinIcon(disp.kind) +
               '<div class="disposal-info">' +
                 '<div class="disposal-name">' + escapeHtml(disp.name) + '</div>' +
                 '<div class="disposal-sub">' + escapeHtml(disp.subtitle) + '</div>' +
