@@ -9343,6 +9343,66 @@
         });
       }
 
+      // Nothing was suspending audio when the app went to the background -
+      // the music scheduler's setInterval keeps firing (or the WebView
+      // throttles but doesn't stop it), so sound/music kept playing behind
+      // other apps. Backgrounding also left the yard-dog and movement
+      // timers running against real wall-clock time while hidden, so a
+      // backgrounded dog could "teleport" several tiles once resumed, and
+      // nothing forced a safety save if the app got killed while away.
+      // handleAppBackground/handleAppForeground cover all of that in one
+      // place: stop audio and timers cleanly, save, then on return only
+      // resume what's still actually applicable (each resume call guards
+      // its own preconditions, so it's safe to call unconditionally).
+      let appIsBackgrounded = false;
+
+      function handleAppBackground() {
+        if (appIsBackgrounded) return;
+        appIsBackgrounded = true;
+        stopMusic();
+        const ctx = audioState.ctx;
+        if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          const p = ctx.suspend();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+        cancelMovementTimer();
+        stopYardDogTimer();
+        if (world && world.ui !== 'TITLE' && world.ui !== 'RETIRED') {
+          saveCheckpoint();
+        }
+      }
+
+      function handleAppForeground() {
+        if (!appIsBackgrounded) return;
+        appIsBackgrounded = false;
+        if (!audioState.muted) {
+          ensureAudioContext();
+          if (world) updateMusicForScreen(world.ui);
+        }
+        if (world && world.ui === 'YARD') {
+          startYardDogTimer();
+        }
+      }
+
+      function initAppLifecycleHandling() {
+        const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
+        const AppPlugin = Cap && Cap.Plugins && Cap.Plugins.App;
+        if (AppPlugin && typeof AppPlugin.addListener === 'function') {
+          AppPlugin.addListener('pause', handleAppBackground);
+          AppPlugin.addListener('resume', handleAppForeground);
+        }
+
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', function () {
+            if (document.hidden) {
+              handleAppBackground();
+            } else {
+              handleAppForeground();
+            }
+          });
+        }
+      }
+
       // Theme the Android status bar to match the office window chrome instead
       // of leaving it a default black/white strip - one of the clearest visual
       // cues that separates a native-feeling app from a wrapped web page.
@@ -9378,6 +9438,7 @@
 
         initNativeBackButton();
         initNativeStatusBar();
+        initAppLifecycleHandling();
 
         // Keyboard shortcuts & checkpoint safety on tab hide/close
         if (typeof window !== 'undefined') {
