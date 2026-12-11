@@ -2954,6 +2954,12 @@
         },
 
         supplies: {
+          // A brand-new hire starts mid-career, not from nothing: some cash
+          // already in pocket and a truck that's been driven a bit, not
+          // fresh off the lot - closer to the random state a real player
+          // would be testing against than $0 and a full tank.
+          startingCashCents: 5000,
+          startingGasPct: 50,
           startingBagSupply: 10,
           startingTreatSupply: 3,
           startingGloveSupply: 5,
@@ -3272,6 +3278,7 @@
         locationScreenId: null, // disp id of an open Gas Station/Store/Park screen
         cart: {}, // { gas: gallons, bagSupply: n, gloveSupply: n, treatSupply: n } for the open location screen
         cartViewOpen: false, // false = browsing the shop; true = reviewing/adjusting the cart
+        boughtDrinksThisVisit: {}, // { 'drink-water': true, ... } - resets with uiState.cart, caps each drink at one per stop
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -4712,10 +4719,10 @@
           version: CONFIG.storage.stateVersion,
           day: 1,
           timeSeconds: CONFIG.time.dayStartSeconds,
-          cashCents: 0,
+          cashCents: CONFIG.supplies.startingCashCents,
           careerScooped: 0,
           truckBags: 0,
-          gasPct: 100,
+          gasPct: CONFIG.supplies.startingGasPct,
           bagSupply: CONFIG.supplies.startingBagSupply,
           treatSupply: CONFIG.supplies.startingTreatSupply,
           gloveSupply: CONFIG.supplies.startingGloveSupply,
@@ -5074,6 +5081,7 @@
         uiState.locationScreenId = dispId;
         uiState.cart = {};
         uiState.cartViewOpen = false;
+        uiState.boughtDrinksThisVisit = {};
         saveCheckpoint();
         render();
       }
@@ -5082,6 +5090,7 @@
         uiState.locationScreenId = null;
         uiState.cart = {};
         uiState.cartViewOpen = false;
+        uiState.boughtDrinksThisVisit = {};
         render();
       }
 
@@ -5270,6 +5279,7 @@
         if (world.location !== 'NEIGHBORHOOD' || (world.vehicleNode !== 'disp-store' && world.vehicleNode !== 'disp-gas')) return;
         const opt = CONFIG.supplies.drinkOptions.filter(function (o) { return o.id === optionId; })[0];
         if (!opt) return;
+        if (uiState.boughtDrinksThisVisit[optionId]) return; // row is disabled once bought - a stray tap no-ops
         if (opt.costCents > world.cashCents) {
           uiState.routeNotice = { text: "Can't afford " + opt.label + ' (you have ' + formatDollars(world.cashCents) + ').', isWarn: true };
           render();
@@ -5278,6 +5288,7 @@
         advanceTime(60);
         world.cashCents -= opt.costCents;
         world.dailySpotBuffActive = true;
+        uiState.boughtDrinksThisVisit[optionId] = true;
         uiState.routeNotice = { text: 'Bought a ' + opt.label + ' for ' + formatDollars(opt.costCents) + '. ' + opt.note, isWarn: false };
         saveCheckpoint();
         render();
@@ -8075,9 +8086,9 @@
         const hasCart = disp.kind === 'GAS' || disp.kind === 'STORE';
         const cartView = hasCart && uiState.cartViewOpen;
 
-        const row = function (label, sub, costLabel, action, dataId, disabled, warnLabel) {
+        const row = function (label, sub, costLabel, action, dataId, disabled, warnLabel, picked) {
           return (
-            '<button type="button" class="location-row' + (disabled ? ' is-disabled' : '') + '"' +
+            '<button type="button" class="location-row' + (disabled ? ' is-disabled' : '') + (picked ? ' is-in-cart' : '') + '"' +
               (disabled ? ' disabled' : ' data-action="' + action + '"' + (dataId ? ' data-id="' + escapeHtml(dataId) + '"' : '')) + '>' +
               '<div class="location-row-info">' +
                 '<div class="location-row-label">' + escapeHtml(label) + '</div>' +
@@ -8159,7 +8170,8 @@
             );
             bodyHtml += shopRow('Gas', 'Tops off the tank', formatDollars(gasUnitCostCents) + '/' + gasUnit.label, 'gas', gasGallons > 0 ? formatGasAmount(gasGallons) : '');
             CONFIG.supplies.drinkOptions.forEach(function (opt) {
-              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+              const bought = !!uiState.boughtDrinksThisVisit[opt.id];
+              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, bought, 'Had one this stop', bought);
             });
             bodyHtml += row(
               'Use the Bathroom', 'Quick break', formatDuration(90),
@@ -8194,7 +8206,8 @@
               );
             });
             CONFIG.supplies.drinkOptions.forEach(function (opt) {
-              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, false, '');
+              const bought = !!uiState.boughtDrinksThisVisit[opt.id];
+              bodyHtml += row(opt.label, opt.note, formatDollars(opt.costCents), 'buy-drink', opt.id, bought, 'Had one this stop', bought);
             });
           }
         } else if (disp.kind === 'PARK') {
