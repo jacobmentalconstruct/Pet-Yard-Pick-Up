@@ -802,6 +802,103 @@
 
     .client-row:last-child { border-bottom: none; }
 
+    .client-sort-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .client-sort-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-right: 2px;
+    }
+
+    .sort-btn {
+      padding: 4px 12px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border-strong);
+      background: #fbf8f1;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .sort-btn.is-active {
+      background: #f0f8f1;
+      border-color: #1f4d2e;
+      color: var(--ink);
+    }
+
+    .client-row-compact {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e4ded1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .client-row-compact:last-child { border-bottom: none; }
+
+    .client-compact-name {
+      flex: 1;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--ink);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .client-compact-day {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .contract-icon-btn {
+      flex-shrink: 0;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-strong);
+      background: #fbf8f1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .contract-icon-btn:active {
+      transform: translateY(1px);
+    }
+
+    .contract-day-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-card);
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+
+    .contract-day-select {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border-strong);
+      background: #fbf8f1;
+      color: var(--ink);
+    }
+
     .client-row-top {
       display: flex;
       align-items: flex-start;
@@ -3328,6 +3425,8 @@
         cartViewOpen: false, // false = browsing the shop; true = reviewing/adjusting the cart
         boughtDrinksThisVisit: {}, // { 'drink-water': true, ... } - resets with uiState.cart, caps each drink at one per stop
         pendingLeadDay: {}, // { [leadId]: 1..5 } - service day picked for a lead before Accept is tapped
+        clientSort: 'name', // 'name' | 'day' - Client Database sort order
+        openContractId: null, // clientId whose Contract popup is open, or null
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -5073,6 +5172,25 @@
         if (!client || client.status !== 'ACTIVE') return;
         client.serviceDay = day;
         saveCheckpoint();
+        render();
+      }
+
+      function setClientSort(mode) {
+        if (mode !== 'name' && mode !== 'day') return;
+        uiState.clientSort = mode;
+        render();
+      }
+
+      function openClientContract(clientId) {
+        const client = getClientById(clientId);
+        if (!client || client.status !== 'ACTIVE') return;
+        uiState.openContractId = clientId;
+        playSound('click');
+        render();
+      }
+
+      function closeClientContract() {
+        uiState.openContractId = null;
         render();
       }
 
@@ -7303,6 +7421,16 @@
         );
       }
 
+      function svgContractIcon() {
+        return (
+          '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+            '<path d="M6 2h9l4 4v16H6Z" fill="#f7f3e8" stroke="#343d34" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<path d="M15 2v4h4" fill="none" stroke="#343d34" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<path d="M9 12h6M9 15.5h6M9 18.5h3.5" stroke="#6a8a6e" stroke-width="1.6" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      }
+
       function svgOfficeWindowDecor(season) {
         const hill = season === 'Winter' ? '#dce5e8' : (season === 'Autumn' ? '#c99352' : '#9bc27c');
         const sky = season === 'Winter' ? '#c6d6e2' : '#cfe6f5';
@@ -8056,42 +8184,101 @@
         return html;
       }
 
-      /* --- CLIENT MANAGER --- */
-      function renderClientManagerHtml() {
-        const active = getActiveClients();
-        const leads = getLeadClients();
+      function renderClientContractOverlayHtml() {
+        if (!uiState.openContractId || !world) return '';
+        const c = getClientById(uiState.openContractId);
+        if (!c || c.status !== 'ACTIVE') return '';
 
-        let activeHtml = '';
-        if (active.length === 0) {
-          activeHtml = '<div class="empty-note">No active clients yet. Accept a lead below or end the day for new inquiries.</div>';
-        } else {
-          activeHtml = '<div class="client-list">' + active.map(function (c) {
-            const cls = satisfactionClass(c.satisfaction);
-            const label = satisfactionStatusText(c.satisfaction);
-            const dogNameList = Array.isArray(c.dogNames) && c.dogNames.length > 0 ? ' (' + c.dogNames.map(escapeHtml).join(', ') + ')' : '';
-            const dogText = (c.dogs === 1 ? '1 dog' : c.dogs + ' dogs') + dogNameList;
-            const dispLabel = c.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
-            const visit = world.routeDay === world.day ? world.visitsByClientId[c.id] : null;
-            const visitTag = visit && visit.status === 'CLEANED' ? ' &middot; Done today' : '';
-            return (
-              '<div class="client-row">' +
-                '<div class="client-row-top">' +
-                  '<div>' +
-                    '<div class="client-name">' + escapeHtml(c.name) + '</div>' +
-                    '<div class="client-meta">' + dogText + ' &middot; ' + c.yardSize + ' &middot; ' + c.difficulty + ' &middot; ' + dispLabel + visitTag + '</div>' +
-                  '</div>' +
-                  '<div class="client-rate">' + formatDollars(c.rateCents) + '/visit</div>' +
+        const weekdayNames = CONFIG.seasons.weekdayNames;
+        const cls = satisfactionClass(c.satisfaction);
+        const label = satisfactionStatusText(c.satisfaction);
+        const dogNameList = Array.isArray(c.dogNames) && c.dogNames.length > 0 ? ' (' + c.dogNames.map(escapeHtml).join(', ') + ')' : '';
+        const dogText = (c.dogs === 1 ? '1 dog' : c.dogs + ' dogs') + dogNameList;
+        const dispLabel = c.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
+        const visit = world.routeDay === world.day ? world.visitsByClientId[c.id] : null;
+        const visitTag = visit && visit.status === 'CLEANED' ? ' &middot; Done today' : '';
+
+        const dayOptions = weekdayNames.map(function (name, i) {
+          const d = i + 1;
+          return '<option value="' + d + '"' + (c.serviceDay === d ? ' selected' : '') + '>' + name + '</option>';
+        }).join('');
+
+        const row = function (label, value) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info"><div class="location-row-label">' + escapeHtml(label) + '</div></div>' +
+              '<div class="location-row-cost">' + value + '</div>' +
+            '</div>'
+          );
+        };
+
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="contract-title" data-backdrop-close="close-contract">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">Client Contract</div>' +
+                '<h2 id="contract-title" class="overlay-title">' + escapeHtml(c.name) + '</h2>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                '<div class="contract-day-row">' +
+                  '<label for="contract-day-select" class="location-row-label">Service Day</label>' +
+                  '<select id="contract-day-select" class="contract-day-select" data-action="contract-day-select" data-id="' + escapeHtml(c.id) + '">' + dayOptions + '</select>' +
                 '</div>' +
-                '<div class="sat-row">' +
+                row('Dogs', escapeHtml(dogText)) +
+                row('Service Rate', formatDollars(c.rateCents) + '/visit') +
+                row('Yard Size', escapeHtml(c.yardSize)) +
+                row('Difficulty', escapeHtml(c.difficulty)) +
+                row('Trash/Disposal', dispLabel) +
+                row('Today', visitTag ? 'Done today' : 'Not visited yet') +
+                '<div class="sat-row" style="margin-top:4px;">' +
                   '<div class="sat-track" aria-hidden="true">' +
                     '<div class="sat-fill ' + cls + '" style="width:' + c.satisfaction + '%"></div>' +
                   '</div>' +
                   '<div class="sat-label ' + (cls === 'low' ? 'low' : '') + '">' + c.satisfaction + '/100 &middot; ' + label + '</div>' +
                 '</div>' +
-                renderServiceDayPicker(c.id, c.serviceDay, 'set-service-day') +
-              '</div>'
-            );
-          }).join('') + '</div>';
+              '</div>' +
+              '<button type="button" class="btn btn-secondary btn-block" data-action="close-contract">Close</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      /* --- CLIENT MANAGER --- */
+      function renderClientManagerHtml() {
+        const active = getActiveClients();
+        const leads = getLeadClients();
+
+        const weekdayNames = CONFIG.seasons.weekdayNames;
+        const sortedActive = active.slice().sort(function (a, b) {
+          if (uiState.clientSort === 'day') {
+            const d = (a.serviceDay || 99) - (b.serviceDay || 99);
+            return d !== 0 ? d : a.name.localeCompare(b.name);
+          }
+          return a.name.localeCompare(b.name);
+        });
+
+        let activeHtml = '';
+        if (active.length === 0) {
+          activeHtml = '<div class="empty-note">No active clients yet. Accept a lead below or end the day for new inquiries.</div>';
+        } else {
+          activeHtml =
+            '<div class="client-sort-row">' +
+              '<span class="client-sort-label">Sort by</span>' +
+              '<button type="button" class="sort-btn' + (uiState.clientSort === 'name' ? ' is-active' : '') + '" data-action="set-client-sort" data-sort="name">Name</button>' +
+              '<button type="button" class="sort-btn' + (uiState.clientSort === 'day' ? ' is-active' : '') + '" data-action="set-client-sort" data-sort="day">Day</button>' +
+            '</div>' +
+            '<div class="client-list">' + sortedActive.map(function (c) {
+              const dayLabel = Number.isInteger(c.serviceDay) && c.serviceDay >= 1 && c.serviceDay <= weekdayNames.length
+                ? weekdayNames[c.serviceDay - 1]
+                : '—';
+              return (
+                '<div class="client-row-compact">' +
+                  '<span class="client-compact-name">' + escapeHtml(c.name) + '</span>' +
+                  '<span class="client-compact-day">' + dayLabel + '</span>' +
+                  '<button type="button" class="contract-icon-btn" data-action="open-contract" data-id="' + escapeHtml(c.id) + '" aria-label="Open ' + escapeHtml(c.name) + '’s contract">' + svgContractIcon() + '</button>' +
+                '</div>'
+              );
+            }).join('') + '</div>';
         }
 
         let leadsHtml = '';
@@ -9458,6 +9645,7 @@
         html += renderMuteFabHtml();
         html += renderSettingsOverlayHtml();
         html += renderInventoryOverlayHtml();
+        html += renderClientContractOverlayHtml();
 
         root.innerHTML = html;
         if (world.ui === 'YARD') {
@@ -9477,7 +9665,9 @@
             ? 'settings'
             : uiState.inventoryOpen
               ? 'inventory'
-              : uiState.confirmModal
+              : uiState.openContractId
+                ? 'contract:' + uiState.openContractId
+                : uiState.confirmModal
                 ? 'confirm:' + uiState.confirmModal.type
                 : (world.ui === 'JOB_SUMMARY' || world.ui === 'DAILY_RECEIPT')
                   ? 'screen:' + world.ui
@@ -9597,6 +9787,10 @@
           closeInventory();
           return;
         }
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-contract') {
+          closeClientContract();
+          return;
+        }
 
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
@@ -9707,6 +9901,12 @@
           pickLeadDay(target.getAttribute('data-id'), parseInt(target.getAttribute('data-day'), 10));
         } else if (action === 'set-service-day') {
           setServiceDay(target.getAttribute('data-id'), parseInt(target.getAttribute('data-day'), 10));
+        } else if (action === 'set-client-sort') {
+          setClientSort(target.getAttribute('data-sort'));
+        } else if (action === 'open-contract') {
+          openClientContract(target.getAttribute('data-id'));
+        } else if (action === 'close-contract') {
+          closeClientContract();
         } else if (action === 'request-decline-lead') {
           requestDeclineLead(target.getAttribute('data-id'));
         } else if (action === 'confirm-decline-lead') {
@@ -9782,6 +9982,8 @@
           setAudioVolume('music', event.target.value);
         } else if (id === 'vol-sfx') {
           setAudioVolume('sfx', event.target.value);
+        } else if (event.target && event.target.dataset && event.target.dataset.action === 'contract-day-select') {
+          setServiceDay(event.target.dataset.id, parseInt(event.target.value, 10));
         }
       }
 
@@ -9797,6 +9999,9 @@
         } else if (event.key === 'Escape' && uiState.inventoryOpen) {
           event.preventDefault();
           closeInventory();
+        } else if (event.key === 'Escape' && uiState.openContractId) {
+          event.preventDefault();
+          closeClientContract();
         } else if (event.key === 'Escape' && uiState.locationScreenId) {
           event.preventDefault();
           closeLocationScreen();
