@@ -516,9 +516,6 @@
       .office-objects-grid {
         grid-template-columns: 1fr 1fr;
       }
-      .office-obj-wide {
-        grid-column: 1 / -1;
-      }
     }
 
     .office-obj-btn {
@@ -7227,6 +7224,19 @@
         );
       }
 
+      function svgMapIcon() {
+        return (
+          '<svg width="48" height="48" viewBox="0 0 52 52" fill="none" aria-hidden="true">' +
+            '<path d="M8 12l12-4 12 4 12-4v32l-12 4-12-4-12 4Z" fill="#e8dfc4" stroke="#343d34" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M20 8v32M32 12v32" stroke="#c7b88f" stroke-width="1.8" stroke-dasharray="3 3"/>' +
+            '<path d="M14 18c5 4 5 10 0 15" stroke="#6a8a6e" stroke-width="2" stroke-linecap="round" fill="none"/>' +
+            '<path d="M27 32c3-9 10-6 9-16" stroke="#6a8a6e" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="2 4"/>' +
+            '<path d="M35 18c0-3.3 2.7-6 6-6s6 2.7 6 6c0 4.5-6 10-6 10s-6-5.5-6-10Z" fill="#b5523b" stroke="#343d34" stroke-width="2" stroke-linejoin="round"/>' +
+            '<circle cx="41" cy="18" r="2.2" fill="#f7f3e8"/>' +
+          '</svg>'
+        );
+      }
+
       function svgOfficeWindowDecor(season) {
         const hill = season === 'Winter' ? '#dce5e8' : (season === 'Autumn' ? '#c99352' : '#9bc27c');
         const sky = season === 'Winter' ? '#c6d6e2' : '#cfe6f5';
@@ -7852,7 +7862,7 @@
           ? leads.length + ' new ' + (leads.length === 1 ? 'lead' : 'leads')
           : 'No waiting leads';
 
-        const routeTitle = progress.started && progress.done > 0 ? 'Return to Route' : 'Hit the Route';
+        const routeTitle = progress.done > 0 ? 'Back to Work' : 'Go to Work';
         const routeSub = progress.total === 0
           ? 'No active clients today'
           : (progress.done === progress.total
@@ -7912,7 +7922,14 @@
                 '<div class="office-desk-scene">' + svgOfficeDeskSceneHtml() + '</div>' +
 
                 '<div class="office-objects-grid">' +
-                  '<button type="button" class="office-obj-btn office-obj-wide is-primary-obj" data-action="go-neighborhood">' +
+                  '<button type="button" class="office-obj-btn" data-action="open-map">' +
+                    '<span class="office-obj-icon">' + svgMapIcon() + '</span>' +
+                    '<span class="office-obj-text">' +
+                      '<div class="office-obj-title">Map</div>' +
+                    '</span>' +
+                  '</button>' +
+
+                  '<button type="button" class="office-obj-btn is-primary-obj" data-action="go-neighborhood">' +
                     '<span class="office-obj-icon">' + svgRouteClipboardIcon() + '</span>' +
                     '<span class="office-obj-text">' +
                       '<div class="office-obj-title">' + routeTitle + '</div>' +
