@@ -516,6 +516,9 @@
       .office-objects-grid {
         grid-template-columns: 1fr 1fr;
       }
+      .office-obj-wide {
+        grid-column: 1 / -1;
+      }
     }
 
     .office-obj-btn {
@@ -649,6 +652,23 @@
       justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
+    }
+
+    .office-work-panel {
+      padding: 10px 14px;
+      background: var(--surface-alt);
+      border: 2px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 4px 5px 0 rgba(45, 52, 42, 0.22);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 439px) {
+      .office-work-panel {
+        grid-template-columns: 1fr;
+      }
     }
 
     /* =========================================
@@ -858,6 +878,17 @@
       font-weight: 700;
       color: var(--ink-muted);
       flex-shrink: 0;
+    }
+
+    .client-compact-proximity {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      flex-shrink: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: right;
     }
 
     .contract-icon-btn {
@@ -3427,6 +3458,7 @@
         pendingLeadDay: {}, // { [leadId]: 1..5 } - service day picked for a lead before Accept is tapped
         clientSort: 'name', // 'name' | 'day' - Client Database sort order
         openContractId: null, // clientId whose Contract popup is open, or null
+        openLeadDetailId: null, // leadId whose Inbox detail popup is open, or null
         yardNotice: null,  // brief message (e.g. dog treat or bin deposit reaction)
         binArmed: null,    // { x, y } while the bin is "armed" awaiting a confirm tap, to guard against accidental deposits
         lastDeposit: null, // { clientId, amount, previousDeposited, atMs } briefly after a deposit, to allow Undo
@@ -5096,6 +5128,13 @@
         render();
       }
 
+      function openInbox() {
+        if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
+        world.ui = 'INBOX';
+        saveCheckpoint();
+        render();
+      }
+
       function returnToOfficeRoom() {
         if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
         world.ui = 'OFFICE_ROOM';
@@ -5119,7 +5158,7 @@
       }
 
       function acceptLead(clientId, serviceDay) {
-        if (world.location !== 'OFFICE' || world.ui !== 'CLIENT_MANAGER') return;
+        if (world.location !== 'OFFICE' || world.ui !== 'INBOX') return;
         const client = getClientById(clientId);
         if (!client || client.status !== 'LEAD') return;
 
@@ -5134,6 +5173,7 @@
         client.status = 'ACTIVE';
         client.serviceDay = Number.isInteger(serviceDay) && serviceDay >= 1 && serviceDay <= CONFIG.seasons.daysPerSeason ? serviceDay : 1;
         delete uiState.pendingLeadDay[client.id];
+        if (uiState.openLeadDetailId === client.id) uiState.openLeadDetailId = null;
         ensureYardForClient(client);
 
         if (world.routeDay === world.day) {
@@ -5194,8 +5234,39 @@
         render();
       }
 
+      function openLeadDetail(leadId) {
+        const client = getClientById(leadId);
+        if (!client || client.status !== 'LEAD') return;
+        uiState.openLeadDetailId = leadId;
+        playSound('click');
+        render();
+      }
+
+      function closeLeadDetail() {
+        uiState.openLeadDetailId = null;
+        render();
+      }
+
+      // Purely a display hint for now (ignores day load, per design): the two nearest ACTIVE
+      // clients by existing mapPos order, using the same grid the route/travel-time already reads.
+      function findNearestActiveNeighbors(lead) {
+        if (!lead || !lead.mapPos) return { before: null, after: null };
+        const pos = lead.mapPos.y * 2 + lead.mapPos.x;
+        const actives = getActiveClients().filter(function (c) { return c.mapPos; }).sort(function (a, b) {
+          return (a.mapPos.y * 2 + a.mapPos.x) - (b.mapPos.y * 2 + b.mapPos.x);
+        });
+        let before = null;
+        let after = null;
+        for (let i = 0; i < actives.length; i++) {
+          const p = actives[i].mapPos.y * 2 + actives[i].mapPos.x;
+          if (p < pos) before = actives[i];
+          else if (p > pos && !after) after = actives[i];
+        }
+        return { before: before, after: after };
+      }
+
       function requestDeclineLead(clientId) {
-        if (world.location !== 'OFFICE' || world.ui !== 'CLIENT_MANAGER') return;
+        if (world.location !== 'OFFICE' || world.ui !== 'INBOX') return;
         const client = getClientById(clientId);
         if (!client || client.status !== 'LEAD') return;
         uiState.confirmModal = {
@@ -5207,7 +5278,7 @@
       }
 
       function declineLead(clientId) {
-        if (world.location !== 'OFFICE' || world.ui !== 'CLIENT_MANAGER') return;
+        if (world.location !== 'OFFICE' || world.ui !== 'INBOX') return;
         const idx = world.clients.findIndex(function (c) {
           return c.id === clientId && c.status === 'LEAD';
         });
@@ -5215,6 +5286,7 @@
 
         world.clients.splice(idx, 1);
         uiState.confirmModal = null;
+        if (uiState.openLeadDetailId === clientId) uiState.openLeadDetailId = null;
         saveCheckpoint();
         render();
       }
@@ -7260,6 +7332,9 @@
         } else if (parsed.ui === 'CLIENT_MANAGER') {
           location = 'OFFICE';
           ui = 'CLIENT_MANAGER';
+        } else if (parsed.ui === 'INBOX') {
+          location = 'OFFICE';
+          ui = 'INBOX';
         }
 
         return {
@@ -7427,6 +7502,20 @@
             '<path d="M6 2h9l4 4v16H6Z" fill="#f7f3e8" stroke="#343d34" stroke-width="1.8" stroke-linejoin="round"/>' +
             '<path d="M15 2v4h4" fill="none" stroke="#343d34" stroke-width="1.8" stroke-linejoin="round"/>' +
             '<path d="M9 12h6M9 15.5h6M9 18.5h3.5" stroke="#6a8a6e" stroke-width="1.6" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      }
+
+      function svgInboxIcon(badgeCount) {
+        const badge = badgeCount > 0
+          ? '<circle cx="38" cy="15" r="5" fill="#b5523b" stroke="#343d34" stroke-width="1.8"/>' +
+            '<text x="38" y="18" font-size="7" font-weight="700" fill="#f7f3e8" text-anchor="middle" font-family="monospace">' + Math.min(badgeCount, 9) + '</text>'
+          : '';
+        return (
+          '<svg width="48" height="48" viewBox="0 0 52 52" fill="none" aria-hidden="true">' +
+            '<path d="M8 24 17 11h18l9 13v15a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#f7f3e8" stroke="#343d34" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M8 24h12l3 5h6l3-5h12" fill="none" stroke="#343d34" stroke-width="2.2" stroke-linejoin="round"/>' +
+            badge +
           '</svg>'
         );
       }
@@ -8123,28 +8212,19 @@
                     '</span>' +
                   '</button>' +
 
-                  '<button type="button" class="office-obj-btn is-primary-obj" data-action="go-neighborhood">' +
-                    '<span class="office-obj-icon">' + svgRouteClipboardIcon() + '</span>' +
-                    '<span class="office-obj-text">' +
-                      '<div class="office-obj-title">' + routeTitle + '</div>' +
-                      '<div class="office-obj-sub">' + routeSub + '</div>' +
-                    '</span>' +
-                    '<span class="office-obj-arrow" aria-hidden="true">&rarr;</span>' +
-                  '</button>' +
-
                   '<button type="button" class="office-obj-btn" data-action="open-computer">' +
                     '<span class="office-obj-icon">' + svgRetroComputerIcon() + '</span>' +
                     '<span class="office-obj-text">' +
                       '<div class="office-obj-title">Client Manager</div>' +
-                      '<div class="office-obj-sub">' + active.length + ' active &middot; ' + leadNote + '</div>' +
+                      '<div class="office-obj-sub">' + active.length + ' active</div>' +
                     '</span>' +
                   '</button>' +
 
-                  '<button type="button" class="office-obj-btn" data-action="request-end-day">' +
-                    '<span class="office-obj-icon">' + svgDayLedgerIcon() + '</span>' +
+                  '<button type="button" class="office-obj-btn office-obj-wide" data-action="open-inbox">' +
+                    '<span class="office-obj-icon">' + svgInboxIcon(leads.length) + '</span>' +
                     '<span class="office-obj-text">' +
-                      '<div class="office-obj-title">End Day ' + world.day + '</div>' +
-                      '<div class="office-obj-sub">' + endSub + '</div>' +
+                      '<div class="office-obj-title">Inbox</div>' +
+                      '<div class="office-obj-sub">' + leadNote + '</div>' +
                     '</span>' +
                   '</button>' +
                 '</div>' +
@@ -8152,6 +8232,25 @@
 
               messagesHtml +
             '</section>' +
+
+            '<div class="office-work-panel">' +
+              '<button type="button" class="office-obj-btn is-primary-obj" data-action="go-neighborhood">' +
+                '<span class="office-obj-icon">' + svgRouteClipboardIcon() + '</span>' +
+                '<span class="office-obj-text">' +
+                  '<div class="office-obj-title">' + routeTitle + '</div>' +
+                  '<div class="office-obj-sub">' + routeSub + '</div>' +
+                '</span>' +
+                '<span class="office-obj-arrow" aria-hidden="true">&rarr;</span>' +
+              '</button>' +
+
+              '<button type="button" class="office-obj-btn" data-action="request-end-day">' +
+                '<span class="office-obj-icon">' + svgDayLedgerIcon() + '</span>' +
+                '<span class="office-obj-text">' +
+                  '<div class="office-obj-title">End Day ' + world.day + '</div>' +
+                  '<div class="office-obj-sub">' + endSub + '</div>' +
+                '</span>' +
+              '</button>' +
+            '</div>' +
 
             '<footer class="office-room-footer">' +
               '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
@@ -8243,10 +8342,121 @@
         );
       }
 
+      function describeNeighbors(before, after) {
+        if (before && after) return 'Between ' + escapeHtml(before.name) + ' &amp; ' + escapeHtml(after.name);
+        if (after) return 'Before ' + escapeHtml(after.name);
+        if (before) return 'After ' + escapeHtml(before.name);
+        return 'First client in the neighborhood';
+      }
+
+      /* --- INBOX (incoming leads) --- */
+      function renderInboxHtml() {
+        const leads = getLeadClients();
+
+        let leadsHtml = '';
+        if (leads.length === 0) {
+          leadsHtml = '<div class="empty-note">Inbox clear. End the day to receive new neighborhood leads.</div>';
+        } else {
+          const sortedLeads = leads.slice().sort(function (a, b) {
+            const pa = a.mapPos ? a.mapPos.y * 2 + a.mapPos.x : 0;
+            const pb = b.mapPos ? b.mapPos.y * 2 + b.mapPos.x : 0;
+            return pa - pb;
+          });
+          leadsHtml = '<div class="client-list">' + sortedLeads.map(function (l) {
+            const neighbors = findNearestActiveNeighbors(l);
+            return (
+              '<div class="client-row-compact">' +
+                '<span class="client-compact-name">' + escapeHtml(l.name) + '</span>' +
+                '<span class="client-compact-proximity">' + describeNeighbors(neighbors.before, neighbors.after) + '</span>' +
+                '<button type="button" class="contract-icon-btn" data-action="open-lead-detail" data-id="' + escapeHtml(l.id) + '" aria-label="Open ' + escapeHtml(l.name) + '’s details">' + svgContractIcon() + '</button>' +
+              '</div>'
+            );
+          }).join('') + '</div>';
+        }
+
+        return (
+          '<main class="office-window view-transition">' +
+            '<header class="office-titlebar">' +
+              '<span class="office-titlebar-brand">' +
+                svgPawIcon(15, '#9fe08b') +
+                '<span>Pet Yard Pick-Up — Inbox</span>' +
+              '</span>' +
+              '<button type="button" class="office-back-btn" data-action="close-inbox">&larr; Desk</button>' +
+            '</header>' +
+
+            '<section class="office-terminal-strip" aria-label="Inbox overview">' +
+              '<div class="office-stat"><span class="office-stat-label">Day</span><span class="office-stat-value">' + world.day + '</span></div>' +
+              '<div class="office-stat"><span class="office-stat-label">Cash</span><span class="office-stat-value">' + formatDollars(world.cashCents) + '</span></div>' +
+              '<div class="office-stat"><span class="office-stat-label">Leads</span><span class="office-stat-value">' + leads.length + '</span></div>' +
+            '</section>' +
+
+            '<div class="office-body">' +
+              '<section aria-labelledby="inbox-heading">' +
+                '<div class="office-section-head">' +
+                  '<h2 id="inbox-heading" class="office-section-title">New Leads</h2>' +
+                  '<span class="office-section-meta">' + leads.length + ' waiting</span>' +
+                '</div>' +
+                leadsHtml +
+              '</section>' +
+            '</div>' +
+
+            '<footer class="office-footer">' +
+              '<div class="save-note-row">' +
+                '<span class="save-note">Auto-saves progress, waste &amp; vehicle bags.</span>' +
+              '</div>' +
+            '</footer>' +
+          '</main>'
+        );
+      }
+
+      function renderLeadDetailOverlayHtml() {
+        if (!uiState.openLeadDetailId || !world) return '';
+        const l = getClientById(uiState.openLeadDetailId);
+        if (!l || l.status !== 'LEAD') return '';
+
+        const weekdayNames = CONFIG.seasons.weekdayNames;
+        const dogNameList = Array.isArray(l.dogNames) && l.dogNames.length > 0 ? ' (' + l.dogNames.map(escapeHtml).join(', ') + ')' : '';
+        const dogText = (l.dogs === 1 ? '1 dog' : l.dogs + ' dogs') + dogNameList;
+        const dispLabel = l.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
+        const neighbors = findNearestActiveNeighbors(l);
+
+        const row = function (label, value) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info"><div class="location-row-label">' + escapeHtml(label) + '</div></div>' +
+              '<div class="location-row-cost">' + value + '</div>' +
+            '</div>'
+          );
+        };
+
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="lead-detail-title" data-backdrop-close="close-lead-detail">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">Prospective Client</div>' +
+                '<h2 id="lead-detail-title" class="overlay-title">' + escapeHtml(l.name) + '</h2>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                row('Suggested Placement', describeNeighbors(neighbors.before, neighbors.after)) +
+                row('Dogs', escapeHtml(dogText)) +
+                row('Service Rate', formatDollars(l.rateCents) + '/visit') +
+                row('Yard Size', escapeHtml(l.yardSize)) +
+                row('Difficulty', escapeHtml(l.difficulty)) +
+                row('Trash/Disposal', dispLabel) +
+                renderServiceDayPicker(l.id, uiState.pendingLeadDay[l.id] || 1, 'pick-lead-day') +
+              '</div>' +
+              '<div class="lead-actions">' +
+                '<button type="button" class="btn btn-primary" data-action="accept-lead" data-id="' + escapeHtml(l.id) + '">Accept</button>' +
+                '<button type="button" class="btn btn-secondary" data-action="request-decline-lead" data-id="' + escapeHtml(l.id) + '">Decline</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       /* --- CLIENT MANAGER --- */
       function renderClientManagerHtml() {
         const active = getActiveClients();
-        const leads = getLeadClients();
 
         const weekdayNames = CONFIG.seasons.weekdayNames;
         const sortedActive = active.slice().sort(function (a, b) {
@@ -8279,33 +8489,6 @@
                 '</div>'
               );
             }).join('') + '</div>';
-        }
-
-        let leadsHtml = '';
-        if (leads.length === 0) {
-          leadsHtml = '<div class="empty-note">Inbox clear. End the day to receive new neighborhood leads.</div>';
-        } else {
-          leadsHtml = '<div class="client-list">' + leads.map(function (l) {
-            const dogNameList = Array.isArray(l.dogNames) && l.dogNames.length > 0 ? ' (' + l.dogNames.map(escapeHtml).join(', ') + ')' : '';
-            const dogText = (l.dogs === 1 ? '1 dog' : l.dogs + ' dogs') + dogNameList;
-            const dispLabel = l.disposalPref === 'HAUL_AWAY' ? 'Haul-away' : 'Onsite bin';
-            return (
-              '<div class="client-row">' +
-                '<div class="client-row-top">' +
-                  '<div>' +
-                    '<div class="client-name">' + escapeHtml(l.name) + '</div>' +
-                    '<div class="client-meta">' + dogText + ' &middot; ' + l.yardSize + ' &middot; ' + l.difficulty + ' &middot; ' + dispLabel + '</div>' +
-                  '</div>' +
-                  '<div class="client-rate">' + formatDollars(l.rateCents) + '/visit</div>' +
-                '</div>' +
-                renderServiceDayPicker(l.id, uiState.pendingLeadDay[l.id] || 1, 'pick-lead-day') +
-                '<div class="lead-actions">' +
-                  '<button type="button" class="btn btn-primary" data-action="accept-lead" data-id="' + escapeHtml(l.id) + '">Accept</button>' +
-                  '<button type="button" class="btn btn-secondary" data-action="request-decline-lead" data-id="' + escapeHtml(l.id) + '">Decline</button>' +
-                '</div>' +
-              '</div>'
-            );
-          }).join('') + '</div>';
         }
 
         let historyHtml = '';
@@ -8359,14 +8542,6 @@
                   '<span class="office-section-meta">' + active.length + ' active</span>' +
                 '</div>' +
                 activeHtml +
-              '</section>' +
-
-              '<section aria-labelledby="leads-heading">' +
-                '<div class="office-section-head">' +
-                  '<h2 id="leads-heading" class="office-section-title">New Leads</h2>' +
-                  '<span class="office-section-meta">' + leads.length + ' waiting</span>' +
-                '</div>' +
-                leadsHtml +
               '</section>' +
 
               historyHtml +
@@ -9616,6 +9791,11 @@
           uiState.renderedYardKey = null;
           uiState.cellCache = null;
           html = renderClientManagerHtml();
+        } else if (world.ui === 'INBOX') {
+          stopYardDogTimer();
+          uiState.renderedYardKey = null;
+          uiState.cellCache = null;
+          html = renderInboxHtml();
         } else if (world.ui === 'ROUTE') {
           stopYardDogTimer();
           uiState.renderedYardKey = null;
@@ -9646,6 +9826,7 @@
         html += renderSettingsOverlayHtml();
         html += renderInventoryOverlayHtml();
         html += renderClientContractOverlayHtml();
+        html += renderLeadDetailOverlayHtml();
 
         root.innerHTML = html;
         if (world.ui === 'YARD') {
@@ -9667,7 +9848,9 @@
               ? 'inventory'
               : uiState.openContractId
                 ? 'contract:' + uiState.openContractId
-                : uiState.confirmModal
+                : uiState.openLeadDetailId
+                  ? 'lead-detail:' + uiState.openLeadDetailId
+                  : uiState.confirmModal
                 ? 'confirm:' + uiState.confirmModal.type
                 : (world.ui === 'JOB_SUMMARY' || world.ui === 'DAILY_RECEIPT')
                   ? 'screen:' + world.ui
@@ -9791,6 +9974,10 @@
           closeClientContract();
           return;
         }
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-lead-detail') {
+          closeLeadDetail();
+          return;
+        }
 
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
@@ -9892,6 +10079,14 @@
           openClientManager();
         } else if (action === 'close-computer') {
           returnToOfficeRoom();
+        } else if (action === 'open-inbox') {
+          openInbox();
+        } else if (action === 'close-inbox') {
+          returnToOfficeRoom();
+        } else if (action === 'open-lead-detail') {
+          openLeadDetail(target.getAttribute('data-id'));
+        } else if (action === 'close-lead-detail') {
+          closeLeadDetail();
         } else if (action === 'return-office') {
           returnToOfficeFromRoute();
         } else if (action === 'accept-lead') {
@@ -10002,6 +10197,9 @@
         } else if (event.key === 'Escape' && uiState.openContractId) {
           event.preventDefault();
           closeClientContract();
+        } else if (event.key === 'Escape' && uiState.openLeadDetailId) {
+          event.preventDefault();
+          closeLeadDetail();
         } else if (event.key === 'Escape' && uiState.locationScreenId) {
           event.preventDefault();
           closeLocationScreen();
