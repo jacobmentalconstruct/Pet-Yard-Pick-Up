@@ -483,6 +483,18 @@
       gap: 10px;
     }
 
+    .office-desk-scene {
+      width: 100%;
+      line-height: 0;
+    }
+
+    .office-desk-scene svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      max-height: 110px;
+    }
+
     .office-bulletin {
       font-size: 12.5px;
       color: #3d463c;
@@ -7256,6 +7268,41 @@
         );
       }
 
+      // A wide desk-with-computer-and-sleeping-cat illustration for the
+      // office floor, in the same flat/rounded hand-drawn style as the
+      // other office icons (same outline color, same chunky stroke
+      // widths) - a cozy detail rather than a photoreal background.
+      function svgOfficeDeskSceneHtml() {
+        return (
+          '<svg viewBox="0 0 320 96" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMax meet">' +
+            // Desk: a flat top slab with a front panel for depth, two stub legs.
+            '<rect x="14" y="65" width="292" height="21" fill="#714a29" stroke="#3a2817" stroke-width="2.2"/>' +
+            '<rect x="20" y="86" width="10" height="9" fill="#5c3c22" stroke="#3a2817" stroke-width="1.8"/>' +
+            '<rect x="290" y="86" width="10" height="9" fill="#5c3c22" stroke="#3a2817" stroke-width="1.8"/>' +
+            '<rect x="12" y="58" width="296" height="8" rx="1.5" fill="#8b5e34" stroke="#3a2817" stroke-width="2.2"/>' +
+
+            // Retro monitor sitting on the desk, left of center.
+            '<rect x="62" y="59" width="16" height="4" fill="#c9bfa9" stroke="#343d34" stroke-width="1.5"/>' +
+            '<rect x="38" y="16" width="64" height="44" rx="5" fill="#e6decb" stroke="#343d34" stroke-width="2.2"/>' +
+            '<rect x="44" y="21" width="52" height="30" rx="3" fill="#1e2d24" stroke="#343d34" stroke-width="1.5"/>' +
+            '<path d="M49 29h22M49 35h30M49 41h16" stroke="#9fe08b" stroke-width="2" stroke-linecap="round"/>' +
+            '<rect x="42" y="61" width="36" height="4" rx="1.5" fill="#dfd6c1" stroke="#343d34" stroke-width="1.6"/>' +
+
+            // A sleeping cat curled up on the right side of the desk - round
+            // body, tucked head, one closed-eye line, a tail curled around.
+            '<path d="M198 65c-4-14 7-26 24-26 15 0 27 10 28 22 1 6-3 9-9 9h-34c-5 0-8-2-9-5Z" fill="#d98f4e" stroke="#3a2817" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M196 58q10-8 8 6" fill="#d98f4e" stroke="#3a2817" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<circle cx="243" cy="36" r="12.5" fill="#d98f4e" stroke="#3a2817" stroke-width="2.2"/>' +
+            '<polygon points="233,27 236,19 240,26" fill="#d98f4e" stroke="#3a2817" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<polygon points="248,25 253,18 255,27" fill="#d98f4e" stroke="#3a2817" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<path d="M237 37q3-2.4 6 0" stroke="#3a2817" stroke-width="1.8" stroke-linecap="round" fill="none"/>' +
+            '<circle cx="246" cy="41" r="1.1" fill="#3a2817"/>' +
+            '<text x="256" y="16" font-size="11" font-weight="700" fill="#3a2817" opacity="0.5">z</text>' +
+            '<text x="265" y="9" font-size="8" font-weight="700" fill="#3a2817" opacity="0.4">z</text>' +
+          '</svg>'
+        );
+      }
+
       function svgHouseIcon(paletteIndex, isDone) {
         const p = CONFIG.housePalettes[(paletteIndex || 0) % CONFIG.housePalettes.length];
         const roof = isDone ? '#6a8a6e' : p.roof;
@@ -7888,6 +7935,8 @@
                   svgOfficeWindowDecor(season) +
                   '<div class="office-bulletin">' + bulletinMsg + '</div>' +
                 '</div>' +
+
+                '<div class="office-desk-scene">' + svgOfficeDeskSceneHtml() + '</div>' +
 
                 '<div class="office-objects-grid">' +
                   '<button type="button" class="office-obj-btn office-obj-wide is-primary-obj" data-action="go-neighborhood">' +
