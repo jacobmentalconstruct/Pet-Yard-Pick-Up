@@ -672,6 +672,81 @@
     }
 
     /* =========================================
+       MAP SCREEN — AREA SCHEMATIC
+       ========================================= */
+    .map-schematic-wrap {
+      position: relative;
+      width: 100%;
+      padding-bottom: 93.75%;
+      margin: 4px 0 16px;
+    }
+
+    .map-schematic-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .map-area-card {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 108px;
+      background: var(--surface-card);
+      border: 2px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: 2px 3px 0 rgba(45, 52, 42, 0.18);
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    .map-area-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .map-area-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+
+    .map-area-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      margin-top: 5px;
+    }
+
+    .map-area-chip {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 999px;
+      line-height: 1.4;
+    }
+
+    .map-chip-gas {
+      background: var(--surface-alt);
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+    }
+
+    .map-chip-store {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid var(--amber);
+    }
+
+    .map-chip-park {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border: 1px solid var(--ok);
+    }
+
+    /* =========================================
        CLIENT MANAGER — RETRO COMPUTER WINDOW
        ========================================= */
     .office-window {
@@ -5227,6 +5302,13 @@
         render();
       }
 
+      function openMap() {
+        if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
+        world.ui = 'MAP';
+        saveCheckpoint();
+        render();
+      }
+
       function returnToOfficeRoom() {
         if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
         world.ui = 'OFFICE_ROOM';
@@ -7433,6 +7515,9 @@
         } else if (parsed.ui === 'INBOX') {
           location = 'OFFICE';
           ui = 'INBOX';
+        } else if (parsed.ui === 'MAP') {
+          location = 'OFFICE';
+          ui = 'MAP';
         }
 
         return {
@@ -8448,6 +8533,90 @@
       }
 
       /* --- INBOX (incoming leads) --- */
+      function renderMapHtml() {
+        const areas = CONFIG.areas.list;
+        const scaleX = 16;
+        const scaleY = 18;
+        const centerX = 160;
+        const centerY = 140;
+        const viewW = 320;
+        const viewH = 300;
+        const officePos = { x: centerX, y: centerY };
+
+        function areaScreenPos(area) {
+          return { x: centerX + area.x * scaleX, y: centerY + area.y * scaleY };
+        }
+
+        const connectorsHtml = CONFIG.areas.connectors.map(function (c) {
+          const toArea = getAreaById(c.to);
+          if (!toArea) return '';
+          const p = areaScreenPos(toArea);
+          return (
+            '<line x1="' + officePos.x + '" y1="' + officePos.y + '" x2="' + p.x + '" y2="' + p.y + '" stroke="var(--map-road)" stroke-width="10" stroke-linecap="round"/>' +
+            '<line x1="' + officePos.x + '" y1="' + officePos.y + '" x2="' + p.x + '" y2="' + p.y + '" stroke="var(--map-road-line)" stroke-width="1.5" stroke-dasharray="6 6"/>'
+          );
+        }).join('');
+
+        const svgHtml =
+          '<svg class="map-schematic-svg" viewBox="0 0 ' + viewW + ' ' + viewH + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+            connectorsHtml +
+            '<circle cx="' + officePos.x + '" cy="' + officePos.y + '" r="28" fill="var(--win-bar)" stroke="var(--border-strong)" stroke-width="2"/>' +
+            '<text x="' + officePos.x + '" y="' + officePos.y + '" text-anchor="middle" dominant-baseline="central" fill="var(--win-bar-text)" font-size="13" font-weight="600">Office</text>' +
+          '</svg>';
+
+        const nodesHtml = areas.map(function (area) {
+          const p = areaScreenPos(area);
+          const leftPct = (p.x / viewW * 100).toFixed(2);
+          const topPct = (p.y / viewH * 100).toFixed(2);
+          const amenities = CONFIG.disposal.locations.filter(function (d) { return d.areaId === area.id; });
+          const houseCount = world.clients.filter(function (c) {
+            return c.areaId === area.id && (c.status === 'ACTIVE' || c.status === 'LEAD');
+          }).length;
+          const chipsHtml = amenities.map(function (d) {
+            const kindLabel = d.kind === 'GAS' ? 'Gas' : (d.kind === 'STORE' ? 'Store' : 'Park');
+            return '<span class="map-area-chip map-chip-' + d.kind.toLowerCase() + '">' + kindLabel + '</span>';
+          }).join('');
+          return (
+            '<div class="map-area-card" style="left:' + leftPct + '%; top:' + topPct + '%;">' +
+              '<div class="map-area-name">' + escapeHtml(area.name) + '</div>' +
+              '<div class="map-area-sub">' + houseCount + (houseCount === 1 ? ' house' : ' houses') + '</div>' +
+              '<div class="map-area-chips">' + chipsHtml + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<main class="office-window view-transition">' +
+            '<header class="office-titlebar">' +
+              '<span class="office-titlebar-brand">' +
+                svgPawIcon(15, '#9fe08b') +
+                '<span>Pet Yard Pick-Up — Map</span>' +
+              '</span>' +
+              '<button type="button" class="office-back-btn" data-action="close-map">&larr; Desk</button>' +
+            '</header>' +
+
+            '<section class="office-terminal-strip" aria-label="Map overview">' +
+              '<div class="office-stat"><span class="office-stat-label">Day</span><span class="office-stat-value">' + world.day + '</span></div>' +
+              '<div class="office-stat"><span class="office-stat-label">Areas</span><span class="office-stat-value">' + areas.length + '</span></div>' +
+            '</section>' +
+
+            '<div class="office-body">' +
+              '<div class="map-schematic-wrap">' +
+                svgHtml +
+                nodesHtml +
+              '</div>' +
+              '<div class="empty-note">Each area connects back to the office through a single road.</div>' +
+            '</div>' +
+
+            '<footer class="office-footer">' +
+              '<div class="save-note-row">' +
+                '<span class="save-note">Auto-saves progress, waste &amp; vehicle bags.</span>' +
+              '</div>' +
+            '</footer>' +
+          '</main>'
+        );
+      }
+
       function renderInboxHtml() {
         const leads = getLeadClients();
 
@@ -9894,6 +10063,11 @@
           uiState.renderedYardKey = null;
           uiState.cellCache = null;
           html = renderInboxHtml();
+        } else if (world.ui === 'MAP') {
+          stopYardDogTimer();
+          uiState.renderedYardKey = null;
+          uiState.cellCache = null;
+          html = renderMapHtml();
         } else if (world.ui === 'ROUTE') {
           stopYardDogTimer();
           uiState.renderedYardKey = null;
@@ -10180,6 +10354,10 @@
         } else if (action === 'open-inbox') {
           openInbox();
         } else if (action === 'close-inbox') {
+          returnToOfficeRoom();
+        } else if (action === 'open-map') {
+          openMap();
+        } else if (action === 'close-map') {
           returnToOfficeRoom();
         } else if (action === 'open-lead-detail') {
           openLeadDetail(target.getAttribute('data-id'));
