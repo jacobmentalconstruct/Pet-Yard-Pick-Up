@@ -6774,32 +6774,6 @@
         if (typeof document !== 'undefined') document.body.scrollTop = 0;
       }
 
-      function requestResetSave() {
-        uiState.confirmModal = { type: 'RESET_SAVE' };
-        render();
-      }
-
-      function confirmResetSave() {
-        cancelMovementTimer();
-        stopYardDogTimer();
-        uiState.confirmModal = null;
-        uiState.fxList = [];
-        uiState.routeNotice = null;
-        uiState.yardNotice = null;
-        uiState.binArmed = null;
-        uiState.lastDeposit = null;
-        uiState.renderedYardKey = null;
-        uiState.routeScrollY = 0;
-        uiState.hasRouteScrollSaved = false;
-        uiState.retirementSummary = null;
-        clearSavedCheckpoint();
-        world = createInitialWorld();
-        uiState.hasActiveRun = true;
-        uiState.resumeUi = 'OFFICE_ROOM';
-        saveCheckpoint();
-        render();
-      }
-
       function openHowToPlay() {
         cancelMovementTimer();
         stopYardDogTimer();
@@ -7975,7 +7949,6 @@
               '</div>' +
               '<div class="office-footer-actions">' +
                 '<button type="button" class="btn btn-secondary btn-compact" data-action="request-retire">Retire</button>' +
-                '<button type="button" class="btn btn-secondary btn-compact" data-action="request-reset">Reset Save</button>' +
               '</div>' +
               '<span class="save-note" style="flex-basis:100%;">' + storageMsg + '</span>' +
             '</footer>' +
@@ -8119,7 +8092,6 @@
               '<button type="button" class="btn btn-primary btn-block" data-action="go-neighborhood">' + routeCta + '</button>' +
               '<div class="save-note-row">' +
                 '<span class="save-note">Auto-saves progress, waste &amp; vehicle bags.</span>' +
-                '<button type="button" class="btn-link" data-action="request-reset">Reset Save</button>' +
               '</div>' +
             '</footer>' +
           '</main>'
@@ -9329,26 +9301,6 @@
           );
         }
 
-        if (m.type === 'RESET_SAVE') {
-          return (
-            '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title">' +
-              '<div class="overlay-card">' +
-                '<div class="overlay-header danger">' +
-                  '<div class="overlay-kicker">Reset Progress</div>' +
-                  '<h2 id="confirm-title" class="overlay-title">Start a Fresh Game?</h2>' +
-                '</div>' +
-                '<div class="overlay-body">' +
-                  '<p style="margin:0;">This clears your active saved Day, cash, clients, persistent yard waste, truck bags, and history, restoring Day 1. Your Rolling High Score is kept.</p>' +
-                '</div>' +
-                '<div class="modal-actions">' +
-                  '<button type="button" class="btn btn-secondary" data-action="dismiss-confirm">Cancel</button>' +
-                  '<button type="button" class="btn btn-danger" data-action="confirm-reset">Reset Save</button>' +
-                '</div>' +
-              '</div>' +
-            '</div>'
-          );
-        }
-
         return '';
       }
 
@@ -9714,10 +9666,6 @@
           endDay(true);
         } else if (action === 'next-day') {
           nextDay();
-        } else if (action === 'request-reset') {
-          requestResetSave();
-        } else if (action === 'confirm-reset') {
-          confirmResetSave();
         } else if (action === 'dismiss-confirm') {
           dismissConfirmModal();
         }
