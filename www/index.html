@@ -787,6 +787,12 @@
       height: 100%;
     }
 
+    /* Overworld's stage is a 700x700 square, not the 440x300 single-area
+       stage, so its wrapper needs its own aspect ratio. */
+    .neighborhood-poc-wrap.is-overworld {
+      padding-bottom: 100%;
+    }
+
     .poc-distance-list {
       margin: 10px 0 0;
       padding-left: 18px;
@@ -797,13 +803,14 @@
 
     .poc-area-tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       margin-bottom: 10px;
     }
 
     .poc-area-tab {
-      flex: 1;
-      font-size: 12px;
+      flex: 1 1 30%;
+      font-size: 11.5px;
       padding: 6px 4px;
     }
 
@@ -7980,22 +7987,38 @@
             '</svg>'
           );
         }
-        // STORE
+        if (kind === 'STORE') {
+          return (
+            '<svg width="72" height="56" viewBox="0 0 72 56" fill="none" aria-hidden="true">' +
+              '<rect x="10" y="45" width="52" height="7" rx="3" fill="rgba(42,54,38,0.16)"/>' +
+              '<rect x="12" y="18" width="48" height="29" rx="2" fill="#f2e3c6" stroke="#2c352c" stroke-width="2"/>' +
+              '<rect x="9" y="14" width="54" height="5" rx="1.5" fill="#8c6239" stroke="#3b2615" stroke-width="2"/>' +
+              '<rect x="24" y="6" width="24" height="8" rx="1.5" fill="#f7f3e8" stroke="#2c352c" stroke-width="1.8"/>' +
+              '<path d="M29 10h14" stroke="#2f6a44" stroke-width="2" stroke-linecap="round"/>' +
+              '<rect x="17" y="30" width="22" height="12" rx="1.2" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.6"/>' +
+              '<path d="M20 34l3-2M20 38l6-4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>' +
+              '<rect x="44" y="31" width="11" height="16" rx="1.2" fill="#7c5030" stroke="#2c352c" stroke-width="1.6"/>' +
+              '<circle cx="52.5" cy="39" r="1.1" fill="#f7e3a1"/>' +
+              '<polygon points="10,28 14,22 58,22 62,28" fill="#b5523b" stroke="#2c352c" stroke-width="1.8" stroke-linejoin="round"/>' +
+              '<rect x="21" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+              '<rect x="33" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+              '<rect x="45" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+            '</svg>'
+          );
+        }
+        // OFFICE - the HQ itself, used only by the Office District
+        // composition (visual-only; Office is not a CONFIG.areas.list entry).
         return (
           '<svg width="72" height="56" viewBox="0 0 72 56" fill="none" aria-hidden="true">' +
-            '<rect x="10" y="45" width="52" height="7" rx="3" fill="rgba(42,54,38,0.16)"/>' +
-            '<rect x="12" y="18" width="48" height="29" rx="2" fill="#f2e3c6" stroke="#2c352c" stroke-width="2"/>' +
-            '<rect x="9" y="14" width="54" height="5" rx="1.5" fill="#8c6239" stroke="#3b2615" stroke-width="2"/>' +
-            '<rect x="24" y="6" width="24" height="8" rx="1.5" fill="#f7f3e8" stroke="#2c352c" stroke-width="1.8"/>' +
-            '<path d="M29 10h14" stroke="#2f6a44" stroke-width="2" stroke-linecap="round"/>' +
-            '<rect x="17" y="30" width="22" height="12" rx="1.2" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.6"/>' +
-            '<path d="M20 34l3-2M20 38l6-4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>' +
-            '<rect x="44" y="31" width="11" height="16" rx="1.2" fill="#7c5030" stroke="#2c352c" stroke-width="1.6"/>' +
-            '<circle cx="52.5" cy="39" r="1.1" fill="#f7e3a1"/>' +
-            '<polygon points="10,28 14,22 58,22 62,28" fill="#b5523b" stroke="#2c352c" stroke-width="1.8" stroke-linejoin="round"/>' +
-            '<rect x="21" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
-            '<rect x="33" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
-            '<rect x="45" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+            '<rect x="9" y="45" width="54" height="7" rx="3" fill="rgba(42,54,38,0.16)"/>' +
+            '<rect x="14" y="20" width="44" height="27" rx="2" fill="#e8dfc4" stroke="#2c352c" stroke-width="2"/>' +
+            '<polygon points="10,22 36,6 62,22" fill="#315b43" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+            '<rect x="20" y="27" width="9" height="9" rx="1" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.4"/>' +
+            '<rect x="43" y="27" width="9" height="9" rx="1" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.4"/>' +
+            '<rect x="31" y="32" width="10" height="15" rx="1" fill="#7c5030" stroke="#2c352c" stroke-width="1.6"/>' +
+            '<circle cx="36" cy="39.5" r="1" fill="#f7e3a1"/>' +
+            '<rect x="35" y="2" width="2" height="18" fill="#7c5030"/>' +
+            '<path d="M37 3 L50 7 L37 11 Z" fill="#b5523b" stroke="#2c352c" stroke-width="1.4" stroke-linejoin="round"/>' +
           '</svg>'
         );
       }
@@ -9155,12 +9178,59 @@
             { kind: 'TREE', species: 'CEDAR', x: -4, y: 26 },
             { kind: 'DIRT', x: 14, y: -24 }
           ]
+        },
+        // Office District - visual-only 5th composition (never a
+        // CONFIG.areas.list entry; existing office gameplay and
+        // world.location are untouched). Its "entry" is the central
+        // transfer point all four peripheral roads meet at, not an exit
+        // toward anywhere, so the backbone revisits it between each of
+        // the four compass arms to draw a crossroads with the same
+        // single-polyline road primitive every other area uses. The two
+        // houses are temporary placeholder records - not world.clients,
+        // never persisted - that stand in for future client lots, per
+        // the planner's explicit "no decorative-lot system, don't
+        // populate the live client database yet" guardrail.
+        'area-office': {
+          entry: { x: 0, y: 0 },
+          waypoints: {
+            armN: { x: 0, y: -30 },
+            armE: { x: 34, y: 0 },
+            armS: { x: 0, y: 30 },
+            armW: { x: -34, y: 0 }
+          },
+          order: ['armN', 'ENTRY', 'armE', 'ENTRY', 'armS', 'ENTRY', 'armW'],
+          groundFill: '#c5d6ad',
+          signpostLabel: 'Transfer Point',
+          officeHq: { x: 16, y: -16 },
+          tempHouses: [
+            { id: 'office-temp-1', name: 'Future client lot A', localPos: { x: -22, y: 14 }, paletteIndex: 0 },
+            { id: 'office-temp-2', name: 'Future client lot B', localPos: { x: 20, y: 18 }, paletteIndex: 2 }
+          ],
+          scenery: [
+            { kind: 'TREE', species: 'OAK', x: -32, y: -20 },
+            { kind: 'TREE', species: 'MAPLE', x: 30, y: 24 },
+            { kind: 'ROCK', x: -4, y: 26 }
+          ]
         }
       };
 
-      function renderNeighborhoodPocHtml() {
-        const areaId = uiState.pocAreaId || 'area-maple';
-        const area = getAreaById(areaId);
+      // Office District has no CONFIG.areas.list entry (it stays visual-
+      // only, per the agreed plan), so the POC's area tab row and the
+      // combined overworld both need a tab/area list that includes it
+      // alongside the four real areas.
+      const NEIGHBORHOOD_POC_AREA_TABS = CONFIG.areas.list.concat([
+        { id: 'area-office', name: 'Office District' }
+      ]);
+
+      // Builds one area's full landscape geometry - ground, road, spurs,
+      // node dots and decorative/landmark props - from the real backbone
+      // and (for the 4 real areas) real client/POI data. This is the one
+      // place that geometry is computed; both the single-area preview and
+      // the combined overworld call it and just place its groups
+      // differently, per the planner's "reuse the actual authored
+      // neighborhood geometry rather than constructing separate miniature
+      // representations" instruction.
+      function buildAreaLandscapeGroups(areaId) {
         const STAGE_W = 440;
         const STAGE_H = 300;
         const SCALE_X = 4.5;
@@ -9168,14 +9238,19 @@
         const CX = STAGE_W / 2;
         const CY = STAGE_H / 2;
         const comp = NEIGHBORHOOD_POC_COMPOSITION[areaId];
-        const entryLocal = comp.entry;
+        const areaMeta = NEIGHBORHOOD_POC_AREA_TABS.filter(function (a) { return a.id === areaId; })[0];
+        const areaName = areaMeta ? areaMeta.name : areaId;
 
         function toStage(p) {
           return { x: CX + p.x * SCALE_X, y: CY + p.y * SCALE_Y };
         }
 
         const backbone = buildAreaBackbone(areaId);
-        const houses = world.clients.filter(function (c) {
+        // Office District has no real clients; it uses two temporary,
+        // unsaved house records in the same shape world.clients rows have,
+        // so every downstream step (spurs, icons, distance list) treats
+        // them identically to real houses without any special-casing.
+        const houses = comp.tempHouses || world.clients.filter(function (c) {
           return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD');
         });
 
@@ -9219,6 +9294,14 @@
           const p = toStage(s.local);
           props.push({ y: p.y - 30, html: placeIconAt(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30) });
         });
+        // Office District's HQ building is a prop, not a backbone POI stop
+        // (CONFIG.disposal.locations has no office-district entries) - it
+        // sits beside the crossroads the same way a landmark sits beside
+        // every other area's road.
+        if (comp.officeHq) {
+          const hqP = toStage(comp.officeHq);
+          props.push({ y: hqP.y - 20, html: placeIconAt(svgLandmarkIcon('OFFICE'), 72, 56, hqP.x, hqP.y - 20) });
+        }
         houses.forEach(function (c) {
           const p = toStage(c.localPos);
           props.push({ y: p.y, html: placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y) });
@@ -9238,33 +9321,131 @@
         props.sort(function (a, b) { return a.y - b.y; });
         const propsHtml = props.map(function (p) { return p.html; }).join('');
 
-        const entryStage = toStage(entryLocal);
+        return {
+          stageW: STAGE_W, stageH: STAGE_H, cx: CX, cy: CY,
+          comp: comp, areaName: areaName,
+          entryStage: toStage(comp.entry),
+          groundHtml: groundHtml, roadHtml: roadHtml, spursHtml: spursHtml,
+          nodeDotsHtml: nodeDotsHtml, propsHtml: propsHtml,
+          houses: houses, attachments: attachments
+        };
+      }
+
+      function renderSingleAreaStageSvg(g) {
         // Push the signpost away from the entry node on whichever side has
         // room - usually up, but down when the entry sits near the top of
         // the stage (under the area banner), so the two never overlap.
-        const signpostOffsetY = entryLocal.y < -14 ? 34 : -26;
-        const signpostHtml = placeIconAt(svgSignpostIcon('To Office'), 64, 44, entryStage.x, entryStage.y + signpostOffsetY);
-        const bannerHtml = placeIconAt(svgAreaBannerIcon(area ? area.name : 'Maple Lane'), 180, 40, CX, 22);
-
-        const svgHtml =
-          '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + STAGE_W + ' ' + STAGE_H + '" fill="none" aria-label="' + escapeHtml(area ? area.name : 'Maple Lane') + ' neighborhood">' +
-            '<g id="poc-ground">' + groundHtml + '</g>' +
-            '<g id="poc-road">' + roadHtml + '</g>' +
-            '<g id="poc-spurs">' + spursHtml + '</g>' +
-            '<g id="poc-nodes">' + nodeDotsHtml + '</g>' +
-            '<g id="poc-props">' + propsHtml + '</g>' +
+        const signpostOffsetY = g.comp.entry.y < -14 ? 34 : -26;
+        const signpostHtml = g.comp.signpostLabel === null ? '' :
+          placeIconAt(svgSignpostIcon(g.comp.signpostLabel || 'To Office'), 64, 44, g.entryStage.x, g.entryStage.y + signpostOffsetY);
+        const bannerHtml = placeIconAt(svgAreaBannerIcon(g.areaName), 180, 40, g.cx, 22);
+        return (
+          '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + g.stageW + ' ' + g.stageH + '" fill="none" aria-label="' + escapeHtml(g.areaName) + ' neighborhood">' +
+            '<g id="poc-ground">' + g.groundHtml + '</g>' +
+            '<g id="poc-road">' + g.roadHtml + '</g>' +
+            '<g id="poc-spurs">' + g.spursHtml + '</g>' +
+            '<g id="poc-nodes">' + g.nodeDotsHtml + '</g>' +
+            '<g id="poc-props">' + g.propsHtml + '</g>' +
             '<g id="poc-labels">' + signpostHtml + bannerHtml + '</g>' +
-          '</svg>';
+          '</svg>'
+        );
+      }
 
-        const distanceRowsHtml = houses.map(function (c, i) {
-          const a = attachments[i];
-          const totalToOffice = a.spurLength + a.distAlongBackbone;
+      // Combined overworld - all five authored neighborhood landscapes
+      // placed around a central Office District, in the same cardinal
+      // layout as CONFIG.areas.list (already true N/E/S/W), connected to
+      // the office by visible roads. Each area is the exact same geometry
+      // buildAreaLandscapeGroups produces for its own full-size preview,
+      // just scaled down and translated into a shared stage - not a
+      // separately drawn miniature.
+      function renderOverworldSvg() {
+        const OW_SIZE = 700;
+        const CENTER = { x: OW_SIZE / 2, y: OW_SIZE / 2 };
+        const RADIUS = 235;
+        const AREA_SCALE = 0.4;
+        const slots = {
+          'area-office': { x: CENTER.x, y: CENTER.y },
+          'area-maple': { x: CENTER.x, y: CENTER.y - RADIUS },
+          'area-cedar': { x: CENTER.x + RADIUS, y: CENTER.y },
+          'area-oakridge': { x: CENTER.x, y: CENTER.y + RADIUS },
+          'area-birch': { x: CENTER.x - RADIUS, y: CENTER.y }
+        };
+        const roadsHtml = ['area-maple', 'area-cedar', 'area-oakridge', 'area-birch'].map(function (id) {
+          const p = slots[id];
           return (
-            '<li>' + escapeHtml(c.name) + ' — driveway ' + a.spurLength.toFixed(1) +
-            ', along road ' + a.distAlongBackbone.toFixed(1) +
-            ' to office exit, ' + totalToOffice.toFixed(1) + ' total (local units - not yet converted to gas blocks)</li>'
+            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#c9b08a" stroke-width="15" fill="none"/>' +
+            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#6e7370" stroke-width="9" fill="none"/>' +
+            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#f2e3c6" stroke-width="1.2" fill="none" stroke-dasharray="5 4"/>'
           );
         }).join('');
+
+        const areaIds = ['area-office', 'area-maple', 'area-cedar', 'area-oakridge', 'area-birch'];
+        const areasHtml = areaIds.map(function (id) {
+          const g = buildAreaLandscapeGroups(id);
+          const s = slots[id];
+          const tx = (s.x - g.stageW * AREA_SCALE / 2).toFixed(1);
+          const ty = (s.y - g.stageH * AREA_SCALE / 2).toFixed(1);
+          return (
+            '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')">' +
+              '<clipPath id="ow-clip-' + id + '"><rect x="0" y="0" width="' + g.stageW + '" height="' + g.stageH + '" rx="18"/></clipPath>' +
+              '<g clip-path="url(#ow-clip-' + id + ')">' +
+                g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
+              '</g>' +
+            '</g>'
+          );
+        }).join('');
+
+        const labelsHtml = areaIds.map(function (id) {
+          const g = buildAreaLandscapeGroups(id);
+          const s = slots[id];
+          const labelY = s.y + (g.stageH * AREA_SCALE) / 2 + 16;
+          return '<text x="' + s.x + '" y="' + labelY.toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#2c352c">' + escapeHtml(g.areaName) + '</text>';
+        }).join('');
+
+        return (
+          '<svg class="neighborhood-poc-svg neighborhood-overworld-svg" viewBox="0 0 ' + OW_SIZE + ' ' + OW_SIZE + '" fill="none" aria-label="Combined overworld">' +
+            '<rect width="' + OW_SIZE + '" height="' + OW_SIZE + '" rx="12" fill="#dce6c6"/>' +
+            roadsHtml + areasHtml + labelsHtml +
+          '</svg>'
+        );
+      }
+
+      function renderNeighborhoodPocHtml() {
+        const areaId = uiState.pocAreaId || 'area-maple';
+        const isOverworld = areaId === 'OVERWORLD';
+
+        const tabsHtml =
+          NEIGHBORHOOD_POC_AREA_TABS.map(function (a) {
+            const isActive = a.id === areaId;
+            return '<button type="button" class="btn btn-secondary poc-area-tab' + (isActive ? ' poc-area-tab-active' : '') +
+              '" data-action="poc-select-area" data-area-id="' + a.id + '"' + (isActive ? ' disabled' : '') + '>' +
+              escapeHtml(a.name) + '</button>';
+          }).join('') +
+          '<button type="button" class="btn btn-secondary poc-area-tab' + (isOverworld ? ' poc-area-tab-active' : '') +
+            '" data-action="poc-select-area" data-area-id="OVERWORLD"' + (isOverworld ? ' disabled' : '') + '>' +
+            'Overworld</button>';
+
+        let stageHtml, noteHtml, distanceListHtml;
+        if (isOverworld) {
+          stageHtml = renderOverworldSvg();
+          noteHtml = 'Experimental: all five authored neighborhoods, scaled and placed in their real cardinal positions around the office, connected by the roads they already use to reach it.';
+          distanceListHtml = '';
+        } else {
+          const g = buildAreaLandscapeGroups(areaId);
+          stageHtml = renderSingleAreaStageSvg(g);
+          noteHtml = 'Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.' +
+            (g.comp.tempHouses ? ' Houses shown here are temporary placeholders, not saved clients.' : '');
+          const distanceRowsHtml = g.houses.map(function (c, i) {
+            const a = g.attachments[i];
+            const totalToOffice = a.spurLength + a.distAlongBackbone;
+            return (
+              '<li>' + escapeHtml(c.name) + ' — driveway ' + a.spurLength.toFixed(1) +
+              ', along road ' + a.distAlongBackbone.toFixed(1) +
+              ' to office exit, ' + totalToOffice.toFixed(1) + ' total (local units - not yet converted to gas blocks)</li>'
+            );
+          }).join('');
+          distanceListHtml = distanceRowsHtml ? '<ul class="poc-distance-list">' + distanceRowsHtml + '</ul>' : '';
+        }
 
         return (
           '<main class="office-window view-transition">' +
@@ -9277,17 +9458,10 @@
             '</header>' +
 
             '<div class="office-body">' +
-              '<div class="poc-area-tabs">' +
-                CONFIG.areas.list.map(function (a) {
-                  const isActive = a.id === areaId;
-                  return '<button type="button" class="btn btn-secondary poc-area-tab' + (isActive ? ' poc-area-tab-active' : '') +
-                    '" data-action="poc-select-area" data-area-id="' + a.id + '"' + (isActive ? ' disabled' : '') + '>' +
-                    escapeHtml(a.name) + '</button>';
-                }).join('') +
-              '</div>' +
-              '<div class="neighborhood-poc-wrap">' + svgHtml + '</div>' +
-              '<div class="empty-note">Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.</div>' +
-              (distanceRowsHtml ? '<ul class="poc-distance-list">' + distanceRowsHtml + '</ul>' : '') +
+              '<div class="poc-area-tabs">' + tabsHtml + '</div>' +
+              '<div class="neighborhood-poc-wrap' + (isOverworld ? ' is-overworld' : '') + '">' + stageHtml + '</div>' +
+              '<div class="empty-note">' + noteHtml + '</div>' +
+              distanceListHtml +
             '</div>' +
 
             '<footer class="office-footer">' +
