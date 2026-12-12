@@ -9444,11 +9444,15 @@
           );
         }).join('');
 
+        // A small nameplate (the same ribbon-banner SVG the single-area
+        // preview already uses, just scaled down) instead of plain text -
+        // plain text sat right against the ground blob's own fill/scenery
+        // and was easy to lose at a glance.
         const labelsHtml = areaIds.map(function (id) {
           const g = groupsById[id];
           const s = slots[id];
-          const labelY = s.y + (g.stageH * AREA_SCALE) / 2 + 16;
-          return '<text x="' + s.x + '" y="' + labelY.toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#2c352c">' + escapeHtml(g.areaName) + '</text>';
+          const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + 18;
+          return placeIconAt(svgAreaBannerIcon(g.areaName), 108, 24, s.x, bannerCy);
         }).join('');
 
         return (
