@@ -9236,7 +9236,8 @@
       // differently, per the planner's "reuse the actual authored
       // neighborhood geometry rather than constructing separate miniature
       // representations" instruction.
-      function buildAreaLandscapeGroups(areaId) {
+      function buildAreaLandscapeGroups(areaId, opts) {
+        const forOverworld = !!(opts && opts.overworld);
         const STAGE_W = 440;
         const STAGE_H = 300;
         const SCALE_X = 4.5;
@@ -9262,10 +9263,16 @@
 
         // Ground: a decorative organic backdrop (style reference only - not
         // tied to any real geometry), same recipe as the Maple Lane sample,
-        // tinted per area via the composition's groundFill.
+        // tinted per area via the composition's groundFill. In the combined
+        // overworld this same blob is drawn with no outline, directly on a
+        // shared backdrop, so adjoining areas read as one continuous
+        // illustrated landmass rather than five bordered cards - the single-
+        // area preview keeps the outline, since there it is the only ground
+        // on the stage.
+        const groundStroke = forOverworld ? '' : ' stroke="#2c352c" stroke-width="2.5"';
         const groundHtml =
-          '<path d="M 42,64 C 120,30 310,26 392,62 C 434,114 430,230 388,272 C 312,298 110,296 48,264 C 14,210 12,116 42,64 Z" fill="rgba(42,54,38,0.14)"/>' +
-          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="' + comp.groundFill + '" stroke="#2c352c" stroke-width="2.5"/>' +
+          (forOverworld ? '' : '<path d="M 42,64 C 120,30 310,26 392,62 C 434,114 430,230 388,272 C 312,298 110,296 48,264 C 14,210 12,116 42,64 Z" fill="rgba(42,54,38,0.14)"/>') +
+          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="' + comp.groundFill + '"' + groundStroke + '/>' +
           '<path d="M 68,78 C 138,52 296,50 368,78 C 398,118 396,204 364,238 C 296,262 128,260 72,234 C 46,192 44,118 68,78 Z" fill="#c0d9a7" opacity="0.4"/>';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
@@ -9327,10 +9334,19 @@
         props.sort(function (a, b) { return a.y - b.y; });
         const propsHtml = props.map(function (p) { return p.html; }).join('');
 
+        // Every named waypoint's stage position, keyed by name - lets a
+        // caller (the overworld) find exactly where a composition's road
+        // arms end, e.g. the Office District's armN/armE/armS/armW, without
+        // duplicating its own scale/translate math.
+        const waypointStages = {};
+        Object.keys(comp.waypoints || {}).forEach(function (name) {
+          waypointStages[name] = toStage(comp.waypoints[name]);
+        });
+
         return {
           stageW: STAGE_W, stageH: STAGE_H, cx: CX, cy: CY,
           comp: comp, areaName: areaName,
-          entryStage: toStage(comp.entry),
+          entryStage: toStage(comp.entry), waypointStages: waypointStages,
           groundHtml: groundHtml, roadHtml: roadHtml, spursHtml: spursHtml,
           nodeDotsHtml: nodeDotsHtml, propsHtml: propsHtml,
           houses: houses, attachments: attachments
@@ -9376,33 +9392,69 @@
           'area-oakridge': { x: CENTER.x, y: CENTER.y + RADIUS },
           'area-birch': { x: CENTER.x - RADIUS, y: CENTER.y }
         };
+        // Which of the Office District's crossroads arms points toward each
+        // peripheral neighborhood, matching the cardinal layout above.
+        const officeArmByArea = {
+          'area-maple': 'armN', 'area-cedar': 'armE',
+          'area-oakridge': 'armS', 'area-birch': 'armW'
+        };
+        const areaIds = ['area-office', 'area-maple', 'area-cedar', 'area-oakridge', 'area-birch'];
+
+        // A local stage point (from buildAreaLandscapeGroups, before this
+        // area's own translate+scale into the shared canvas) converted into
+        // overworld-canvas pixels - the same transform the area's own <g>
+        // below is drawn with, so a point computed here lines up exactly
+        // with that group's geometry.
+        function toOverworld(localStagePt, slot, g) {
+          return {
+            x: slot.x - (g.stageW * AREA_SCALE) / 2 + localStagePt.x * AREA_SCALE,
+            y: slot.y - (g.stageH * AREA_SCALE) / 2 + localStagePt.y * AREA_SCALE
+          };
+        }
+
+        const groupsById = {};
+        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { overworld: true }); });
+
+        // One continuous landmass under every neighborhood, so the gaps
+        // between them read as fields the roads cross, not empty space
+        // between separate cards.
+        const backdropHtml = '<rect x="38" y="38" width="' + (OW_SIZE - 76) + '" height="' + (OW_SIZE - 76) + '" rx="150" fill="#cddfb0"/>';
+
+        // Connecting roads run from the Office District's actual crossroads
+        // arm to each neighborhood's actual entry point (not slot centers),
+        // in the same 4-layer style buildAreaLandscapeGroups draws every
+        // other road in, scaled to match - so each connector visibly
+        // continues the road it meets at both ends instead of floating
+        // between two separate illustrations.
+        const officeGroup = groupsById['area-office'];
+        const officeSlot = slots['area-office'];
         const roadsHtml = ['area-maple', 'area-cedar', 'area-oakridge', 'area-birch'].map(function (id) {
-          const p = slots[id];
+          const armName = officeArmByArea[id];
+          const from = toOverworld(officeGroup.waypointStages[armName], officeSlot, officeGroup);
+          const to = toOverworld(groupsById[id].entryStage, slots[id], groupsById[id]);
+          const d = 'M ' + from.x.toFixed(1) + ',' + from.y.toFixed(1) + ' L ' + to.x.toFixed(1) + ',' + to.y.toFixed(1);
           return (
-            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#c9b08a" stroke-width="15" fill="none"/>' +
-            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#6e7370" stroke-width="9" fill="none"/>' +
-            '<path d="M ' + CENTER.x + ',' + CENTER.y + ' L ' + p.x + ',' + p.y + '" stroke="#f2e3c6" stroke-width="1.2" fill="none" stroke-dasharray="5 4"/>'
+            '<path d="' + d + '" fill="none" stroke="#c9b08a" stroke-width="9.6" stroke-linecap="round"/>' +
+            '<path d="' + d + '" fill="none" stroke="#363c3a" stroke-width="8" stroke-linecap="round"/>' +
+            '<path d="' + d + '" fill="none" stroke="#6e7370" stroke-width="6.4" stroke-linecap="round"/>' +
+            '<path d="' + d + '" fill="none" stroke="#f2e3c6" stroke-width="0.8" stroke-linecap="round" stroke-dasharray="2.4 2.8"/>'
           );
         }).join('');
 
-        const areaIds = ['area-office', 'area-maple', 'area-cedar', 'area-oakridge', 'area-birch'];
         const areasHtml = areaIds.map(function (id) {
-          const g = buildAreaLandscapeGroups(id);
+          const g = groupsById[id];
           const s = slots[id];
           const tx = (s.x - g.stageW * AREA_SCALE / 2).toFixed(1);
           const ty = (s.y - g.stageH * AREA_SCALE / 2).toFixed(1);
           return (
             '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')">' +
-              '<clipPath id="ow-clip-' + id + '"><rect x="0" y="0" width="' + g.stageW + '" height="' + g.stageH + '" rx="18"/></clipPath>' +
-              '<g clip-path="url(#ow-clip-' + id + ')">' +
-                g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
-              '</g>' +
+              g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
             '</g>'
           );
         }).join('');
 
         const labelsHtml = areaIds.map(function (id) {
-          const g = buildAreaLandscapeGroups(id);
+          const g = groupsById[id];
           const s = slots[id];
           const labelY = s.y + (g.stageH * AREA_SCALE) / 2 + 16;
           return '<text x="' + s.x + '" y="' + labelY.toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#2c352c">' + escapeHtml(g.areaName) + '</text>';
@@ -9411,7 +9463,7 @@
         return (
           '<svg class="neighborhood-poc-svg neighborhood-overworld-svg" viewBox="0 0 ' + OW_SIZE + ' ' + OW_SIZE + '" fill="none" aria-label="Combined overworld">' +
             '<rect width="' + OW_SIZE + '" height="' + OW_SIZE + '" rx="12" fill="#dce6c6"/>' +
-            roadsHtml + areasHtml + labelsHtml +
+            backdropHtml + roadsHtml + areasHtml + labelsHtml +
           '</svg>'
         );
       }
