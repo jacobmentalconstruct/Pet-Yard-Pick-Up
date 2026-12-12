@@ -674,95 +674,67 @@
     /* =========================================
        MAP SCREEN — AREA SCHEMATIC
        ========================================= */
-    .map-schematic-wrap {
-      position: relative;
-      width: 100%;
-      padding-bottom: 93.75%;
-      margin: 4px 0 16px;
+    /* Map screen now embeds the combined overworld itself (see the
+       NEIGHBORHOOD POC block below for .neighborhood-poc-wrap /
+       .neighborhood-poc-svg) plus a weekday strip and a per-area summary
+       for weekly planning. */
+    .map-weekday-strip {
+      display: flex;
+      gap: 6px;
+      margin: 4px 0 10px;
     }
 
-    .map-schematic-svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-    }
-
-    .map-area-card {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      width: 150px;
-      background: var(--map-turf);
-      border: 2px solid var(--border-strong);
-      border-radius: 10px;
-      box-shadow: 2px 3px 0 rgba(45, 52, 42, 0.18);
-      padding: 6px 8px 8px;
-      text-align: center;
-    }
-
-    .map-area-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--ink);
-      margin-bottom: 4px;
-    }
-
-    .map-mini-stage {
-      position: relative;
-      width: 148px;
-      height: 116px;
-      margin: 0 auto;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      overflow: hidden;
-    }
-
-    .map-mini-house {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      background: none;
-      border: none;
-      padding: 2px;
-      margin: 0;
-      cursor: pointer;
-      border-radius: 5px;
-      line-height: 0;
-    }
-
-    .map-mini-house:hover,
-    .map-mini-house:focus-visible {
-      background: rgba(255, 255, 255, 0.45);
-    }
-
-    .map-mini-house svg {
-      width: 27px;
-      height: 22px;
-      display: block;
-    }
-
-    .map-mini-house.is-lead svg {
-      opacity: 0.65;
-    }
-
-    .map-mini-poi {
-      position: absolute;
-      transform: translate(-50%, -50%);
+    .map-weekday-chip {
+      flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
-      pointer-events: none;
+      gap: 2px;
+      padding: 6px 2px;
+      background: var(--map-turf);
+      border: 1px solid var(--border);
+      border-radius: 8px;
     }
 
-    .map-mini-poi svg {
-      width: 20px;
-      height: 20px;
-      display: block;
-    }
-
-    .map-mini-poi-label {
-      font-size: 9px;
+    .map-weekday-name {
+      font-size: 10.5px;
+      font-weight: 600;
       color: var(--ink-muted);
-      margin-top: 1px;
+      text-transform: uppercase;
+    }
+
+    .map-weekday-count {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .map-area-summary {
+      margin: 10px 0 2px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .map-area-summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      background: var(--panel, transparent);
+    }
+
+    .map-area-summary-row + .map-area-summary-row {
+      border-top: 1px solid var(--border);
+    }
+
+    .map-area-summary-name {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .map-area-summary-counts {
+      color: var(--ink-muted);
     }
 
     .neighborhood-poc-btn {
@@ -3247,7 +3219,15 @@
             { id: 'area-maple', name: 'Maple Lane', x: 0, y: -4 },
             { id: 'area-cedar', name: 'Cedar Court', x: 5.5, y: 0 },
             { id: 'area-oakridge', name: 'Oakridge Ave', x: 0, y: 5 },
-            { id: 'area-birch', name: 'Birch Bend', x: -5.5, y: 0 }
+            { id: 'area-birch', name: 'Birch Bend', x: -5.5, y: 0 },
+            // The office's own territory - a real CONFIG.areas.list entry
+            // (it has real seeded clients now, see createInitialWorld), but
+            // it needs no connector below: a connector draws a road from
+            // the OFFICE hub to a peripheral area, and the office isn't
+            // peripheral to itself. x/y are unused (the Map screen is the
+            // combined overworld now, which places all five areas by its
+            // own fixed cardinal layout, not by these two numbers).
+            { id: 'area-office', name: 'Office District', x: 0, y: 0 }
           ],
           connectors: [
             { from: 'OFFICE', to: 'area-maple' },
@@ -5288,6 +5268,51 @@
             areaId: 'area-birch',
             localPos: { x: -30, y: 10 },
             paletteIndex: 1
+          },
+          // Office District's first two real clients - promoted from the
+          // Neighborhood POC's temporary tempHouses placeholders (same
+          // localPos values, so the composition's look is unchanged) now
+          // that area-office is a real CONFIG.areas.list entry. See
+          // GAME_RULES.md section 10.
+          {
+            id: 'c-9',
+            name: 'Dana Whitfield',
+            dogs: 1,
+            dogNames: ['Pepper'],
+            yardSize: 'Small',
+            difficulty: 'Easy',
+            rateCents: rollClientRateCents(1, 'Small', 'Easy'),
+            satisfaction: CONFIG.feedback.startingSatisfaction,
+            status: 'ACTIVE',
+            disposalPref: 'ONSITE',
+            birthdayDay: 5,
+            lastWasteDay: 0,
+            usedWasteTiles: [],
+            serviceDay: 1,
+            mapPos: { x: 0, y: 4 },
+            areaId: 'area-office',
+            localPos: { x: -22, y: 14 },
+            paletteIndex: 0
+          },
+          {
+            id: 'c-10',
+            name: 'the Alvarez Family',
+            dogs: 2,
+            dogNames: ['Rocky', 'Luna'],
+            yardSize: 'Medium',
+            difficulty: 'Medium',
+            rateCents: rollClientRateCents(2, 'Medium', 'Medium'),
+            satisfaction: CONFIG.feedback.startingSatisfaction,
+            status: 'LEAD',
+            disposalPref: 'HAUL_AWAY',
+            birthdayDay: 19,
+            lastWasteDay: 0,
+            usedWasteTiles: [],
+            serviceDay: null,
+            mapPos: { x: 1, y: 4 },
+            areaId: 'area-office',
+            localPos: { x: 20, y: 18 },
+            paletteIndex: 2
           }
         ];
 
@@ -5334,7 +5359,7 @@
           pendingFeedback: [],
           messages: [],
           history: [],
-          nextClientSeq: 7,
+          nextClientSeq: 11,
           nextWasteSeq: 1
         };
       }
@@ -8929,100 +8954,57 @@
       }
 
       /* --- INBOX (incoming leads) --- */
+      // Weekly planning now lives on the Map screen itself (reusing the
+      // combined overworld + the existing client/lead popups), per the
+      // planner's "integrate weekly planning into this surface rather than
+      // creating another independent map screen" instruction - not a
+      // second copy of the day-picker's count logic, just the same counts
+      // renderServiceDayPicker already computes, shown read-only here.
+      function renderWeekdayStripHtml() {
+        const weekdayNames = CONFIG.seasons.weekdayNames;
+        const counts = [0, 0, 0, 0, 0];
+        getActiveClients().forEach(function (c) {
+          if (Number.isInteger(c.serviceDay) && c.serviceDay >= 1 && c.serviceDay <= weekdayNames.length) counts[c.serviceDay - 1]++;
+        });
+        return (
+          '<div class="map-weekday-strip" aria-label="Clients scheduled per weekday">' +
+            weekdayNames.map(function (name, i) {
+              return (
+                '<div class="map-weekday-chip">' +
+                  '<span class="map-weekday-name">' + name + '</span>' +
+                  '<span class="map-weekday-count">' + counts[i] + '</span>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>'
+        );
+      }
+
+      function renderMapAreaSummaryHtml() {
+        return (
+          '<div class="map-area-summary">' +
+            NEIGHBORHOOD_POC_AREA_TABS.map(function (a) {
+              const activeCount = world.clients.filter(function (c) { return c.areaId === a.id && c.status === 'ACTIVE'; }).length;
+              const leadCount = world.clients.filter(function (c) { return c.areaId === a.id && c.status === 'LEAD'; }).length;
+              return (
+                '<div class="map-area-summary-row">' +
+                  '<span class="map-area-summary-name">' + escapeHtml(a.name) + '</span>' +
+                  '<span class="map-area-summary-counts">' + activeCount + ' active' + (leadCount > 0 ? ' · ' + leadCount + ' lead' + (leadCount === 1 ? '' : 's') : '') + '</span>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>'
+        );
+      }
+
       function renderMapHtml() {
         const areas = CONFIG.areas.list;
-        // Hand-tuned so area cards (now minimaps with house + POI icons,
-        // bigger than the old text-only summary cards) clear the office
-        // hub and the viewBox edges - see the session notes on this
-        // function for the derivation. Still generic: a 4th area dropped
-        // into CONFIG.areas.list with its own x/y gets a position from
-        // this same formula, just not hand-verified for clearance.
-        const scaleX = 23;
-        const scaleY = 32.5;
-        const centerX = 210;
-        const centerY = 230;
-        const viewW = 420;
-        const viewH = 490;
-        const officePos = { x: centerX, y: centerY };
-
-        function areaScreenPos(area) {
-          return { x: centerX + area.x * scaleX, y: centerY + area.y * scaleY };
-        }
-
-        const connectorsHtml = CONFIG.areas.connectors.map(function (c) {
-          const toArea = getAreaById(c.to);
-          if (!toArea) return '';
-          const p = areaScreenPos(toArea);
-          return (
-            '<line x1="' + officePos.x + '" y1="' + officePos.y + '" x2="' + p.x + '" y2="' + p.y + '" stroke="var(--map-road)" stroke-width="10" stroke-linecap="round"/>' +
-            '<line x1="' + officePos.x + '" y1="' + officePos.y + '" x2="' + p.x + '" y2="' + p.y + '" stroke="var(--map-road-line)" stroke-width="1.5" stroke-dasharray="6 6"/>'
-          );
-        }).join('');
-
-        const svgHtml =
-          '<svg class="map-schematic-svg" viewBox="0 0 ' + viewW + ' ' + viewH + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
-            connectorsHtml +
-            '<circle cx="' + officePos.x + '" cy="' + officePos.y + '" r="32" fill="var(--win-bar)" stroke="var(--border-strong)" stroke-width="2"/>' +
-            '<text x="' + officePos.x + '" y="' + officePos.y + '" text-anchor="middle" dominant-baseline="central" fill="var(--win-bar-text)" font-size="13" font-weight="600">Office</text>' +
-          '</svg>';
-
-        // Local positions (client.localPos / disp.localPos) live in a small
-        // open-space coordinate system per area, +/-40 x and +/-32 y - not
-        // a tile grid, just points. Map each into a percentage position
-        // inside the fixed-size stage below.
-        const localHalfW = 40;
-        const localHalfH = 32;
-        function localToPct(pos) {
-          const p = pos || { x: 0, y: 0 };
-          return {
-            leftPct: ((p.x + localHalfW) / (localHalfW * 2) * 100).toFixed(1),
-            topPct: ((p.y + localHalfH) / (localHalfH * 2) * 100).toFixed(1)
-          };
-        }
-
-        const nodesHtml = areas.map(function (area) {
-          const p = areaScreenPos(area);
-          const leftPct = (p.x / viewW * 100).toFixed(2);
-          const topPct = (p.y / viewH * 100).toFixed(2);
-          const amenities = CONFIG.disposal.locations.filter(function (d) { return d.areaId === area.id; });
-          const houses = world.clients.filter(function (c) {
-            return c.areaId === area.id && (c.status === 'ACTIVE' || c.status === 'LEAD');
-          });
-
-          // Same house icon and disposal-bin icon the route screen already
-          // draws - this minimap is a small reuse of those, not new art -
-          // now placed at each client/disposal's real localPos instead of
-          // just wrapped in a row.
-          const housesHtml = houses.map(function (c) {
-            const pct = localToPct(c.localPos);
-            return (
-              '<button type="button" class="map-mini-house' + (c.status === 'LEAD' ? ' is-lead' : '') + '"' +
-                ' style="left:' + pct.leftPct + '%; top:' + pct.topPct + '%;"' +
-                ' data-action="open-map-house" data-id="' + escapeHtml(c.id) + '"' +
-                ' aria-label="' + escapeHtml(c.name) + '">' +
-                svgHouseIcon(c.paletteIndex, false) +
-              '</button>'
-            );
-          }).join('');
-
-          const poisHtml = amenities.map(function (d) {
-            const kindLabel = d.kind === 'GAS' ? 'Gas' : (d.kind === 'STORE' ? 'Store' : 'Park');
-            const pct = localToPct(d.localPos);
-            return (
-              '<span class="map-mini-poi" style="left:' + pct.leftPct + '%; top:' + pct.topPct + '%;" title="' + escapeHtml(d.name) + '">' +
-                svgDisposalBinIcon(d.kind) +
-                '<span class="map-mini-poi-label">' + kindLabel + '</span>' +
-              '</span>'
-            );
-          }).join('');
-
-          return (
-            '<div class="map-area-card" style="left:' + leftPct + '%; top:' + topPct + '%;">' +
-              '<div class="map-area-name">' + escapeHtml(area.name) + '</div>' +
-              '<div class="map-mini-stage">' + housesHtml + poisHtml + '</div>' +
-            '</div>'
-          );
-        }).join('');
+        // The old hub-and-spoke area-card schematic is gone - the Map
+        // screen is now the combined overworld (see renderOverworldSvg),
+        // with houses made clickable so this is the production map, not
+        // just the Neighborhood POC's inspection copy of it. See
+        // GAME_RULES.md section 10.
+        const svgHtml = renderOverworldSvg({ interactiveHouses: true });
 
         return (
           '<main class="office-window view-transition">' +
@@ -9040,11 +9022,10 @@
             '</section>' +
 
             '<div class="office-body">' +
-              '<div class="map-schematic-wrap">' +
-                svgHtml +
-                nodesHtml +
-              '</div>' +
-              '<div class="empty-note">Each area connects back to the office through a single road. Tap a house for details.</div>' +
+              renderWeekdayStripHtml() +
+              '<div class="neighborhood-poc-wrap is-overworld">' + svgHtml + '</div>' +
+              renderMapAreaSummaryHtml() +
+              '<div class="empty-note">Tap a house for its details. Each neighborhood\'s road meets the Office District at its own entrance.</div>' +
               '<button type="button" class="btn btn-secondary btn-block neighborhood-poc-btn" data-action="open-neighborhood-poc">Preview: neighborhood landscapes (experimental)</button>' +
             '</div>' +
 
@@ -9120,6 +9101,18 @@
         return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')">' + svgMarkup + '</g>';
       }
 
+      // Same as placeIconAt, but the group itself is a click target - the
+      // existing delegated click handler already reads data-action/data-id
+      // off event.target.closest('[data-action]'), which works on an SVG
+      // <g> exactly as it does on an HTML button, so no new event wiring is
+      // needed to make a house inside an inline SVG clickable.
+      function placeIconAtInteractive(svgMarkup, w, h, cx, cy, action, id) {
+        return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')"' +
+          ' data-action="' + escapeHtml(action) + '" data-id="' + escapeHtml(id) + '" style="cursor:pointer;">' +
+          svgMarkup +
+        '</g>';
+      }
+
       // Hand-authored visual composition per area - entry point, backbone
       // waypoints (positions with no gameplay meaning, just shaping the
       // road), explicit stop order, decorative scenery and styling. This is
@@ -9186,16 +9179,15 @@
           ]
         },
         // Office District - visual-only 5th composition (never a
-        // CONFIG.areas.list entry; existing office gameplay and
-        // world.location are untouched). Its "entry" is the central
-        // transfer point all four peripheral roads meet at, not an exit
-        // toward anywhere, so the backbone revisits it between each of
+        // CONFIG.areas.list entry, now a real one with its own seeded
+        // clients (c-9/c-10) - see createInitialWorld. Its "entry" is the
+        // central transfer point all four peripheral roads meet at, not an
+        // exit toward anywhere, so the backbone revisits it between each of
         // the four compass arms to draw a crossroads with the same
-        // single-polyline road primitive every other area uses. The two
-        // houses are temporary placeholder records - not world.clients,
-        // never persisted - that stand in for future client lots, per
-        // the planner's explicit "no decorative-lot system, don't
-        // populate the live client database yet" guardrail.
+        // single-polyline road primitive every other area uses. There is no
+        // tempHouses field here any more - houses falls back to the real
+        // world.clients filter in buildAreaLandscapeGroups, same as every
+        // other area, now that it has real clients to find.
         'area-office': {
           entry: { x: 0, y: 0 },
           waypoints: {
@@ -9208,10 +9200,6 @@
           groundFill: '#c5d6ad',
           signpostLabel: 'Transfer Point',
           officeHq: { x: 16, y: -16 },
-          tempHouses: [
-            { id: 'office-temp-1', name: 'Future client lot A', localPos: { x: -22, y: 14 }, paletteIndex: 0 },
-            { id: 'office-temp-2', name: 'Future client lot B', localPos: { x: 20, y: 18 }, paletteIndex: 2 }
-          ],
           scenery: [
             { kind: 'TREE', species: 'OAK', x: -32, y: -20 },
             { kind: 'TREE', species: 'MAPLE', x: 30, y: 24 },
@@ -9220,13 +9208,11 @@
         }
       };
 
-      // Office District has no CONFIG.areas.list entry (it stays visual-
-      // only, per the agreed plan), so the POC's area tab row and the
-      // combined overworld both need a tab/area list that includes it
-      // alongside the four real areas.
-      const NEIGHBORHOOD_POC_AREA_TABS = CONFIG.areas.list.concat([
-        { id: 'area-office', name: 'Office District' }
-      ]);
+      // Office District is now a real CONFIG.areas.list entry, so this is
+      // just that list - kept as its own name since callers (the POC tab
+      // row, the overworld) shouldn't care that it's no longer a separate
+      // concat.
+      const NEIGHBORHOOD_POC_AREA_TABS = CONFIG.areas.list;
 
       // Builds one area's full landscape geometry - ground, road, spurs,
       // node dots and decorative/landmark props - from the real backbone
@@ -9238,6 +9224,7 @@
       // representations" instruction.
       function buildAreaLandscapeGroups(areaId, opts) {
         const forOverworld = !!(opts && opts.overworld);
+        const interactiveHouses = !!(opts && opts.interactiveHouses);
         const STAGE_W = 440;
         const STAGE_H = 300;
         const SCALE_X = 4.5;
@@ -9317,7 +9304,10 @@
         }
         houses.forEach(function (c) {
           const p = toStage(c.localPos);
-          props.push({ y: p.y, html: placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y) });
+          const houseHtml = interactiveHouses
+            ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y, 'open-map-house', c.id)
+            : placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y);
+          props.push({ y: p.y, html: houseHtml });
         });
         // Decorative scenery only - hand-placed per area in
         // NEIGHBORHOOD_POC_COMPOSITION, no mechanical meaning.
@@ -9380,7 +9370,8 @@
       // buildAreaLandscapeGroups produces for its own full-size preview,
       // just scaled down and translated into a shared stage - not a
       // separately drawn miniature.
-      function renderOverworldSvg() {
+      function renderOverworldSvg(opts) {
+        const interactiveHouses = !!(opts && opts.interactiveHouses);
         const OW_SIZE = 700;
         const CENTER = { x: OW_SIZE / 2, y: OW_SIZE / 2 };
         const RADIUS = 235;
@@ -9413,7 +9404,7 @@
         }
 
         const groupsById = {};
-        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { overworld: true }); });
+        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { overworld: true, interactiveHouses: interactiveHouses }); });
 
         // One continuous landmass under every neighborhood, so the gaps
         // between them read as fields the roads cross, not empty space
