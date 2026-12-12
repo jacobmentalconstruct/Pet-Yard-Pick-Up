@@ -1,0 +1,437 @@
+{
+  "schema_version": 1,
+  "title": "Pet Yard Pick-Up",
+  "subtitle": "Gameplay Experience Atlas",
+  "tagline": "We Do Doggy Doo-Doo So You Don’t Have To",
+  "as_of": "2026-12-12",
+  "source_commit": "317f6cc",
+  "source_branch": "poc/maple-lane-neighborhood",
+  "sources": {
+    "rules": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/GAME_RULES.md",
+    "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+    "art": "icon_visual_asset_library.md (supplied project reference; not all assets are shipped)"
+  },
+  "purpose": "A living model of the player experience and simulation relationships, not game code or a new runtime subsystem.",
+  "premise": "Run a pet waste removal business: plan your week, serve clients, manage resources, and grow a sustainable career.",
+  "stages": [
+    {
+      "id": "start",
+      "title": "Start a career",
+      "icons": [
+        "title"
+      ],
+      "action": "Start a new game or continue a saved career.",
+      "decision": "Resume progress, read the field guide, or retire an existing run.",
+      "outcome": "A persistent career, ready at the office or saved screen.",
+      "status": "documented",
+      "evidence": [
+        {
+          "rules_section": "1, 9",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "title": "Plan at the office",
+      "icons": [
+        "desk",
+        "contract",
+        "inbox"
+      ],
+      "action": "Read leads, inspect contracts, assign service days and review the map.",
+      "decision": "Which clients to accept and which days to schedule?",
+      "outcome": "Today’s regular clients and on-call work form the route.",
+      "status": "documented",
+      "evidence": [
+        {
+          "rules_section": "6, 7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "title": "Travel to work",
+      "icons": [
+        "map",
+        "route",
+        "house"
+      ],
+      "action": "Choose a pending yard or amenity from the current route.",
+      "decision": "Which stop is worth the fuel, time and supplies?",
+      "outcome": "Vehicle relocates; fuel and working time advance.",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "6, 7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L5772-L5837",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L9693-L9738",
+          "basis": "source checked"
+        }
+      ]
+    },
+    {
+      "id": "yard",
+      "title": "Clean a yard",
+      "icons": [
+        "dog",
+        "scoop",
+        "pile",
+        "gate"
+      ],
+      "action": "Walk, search hidden waste, scoop and handle dogs. Use the gate to leave.",
+      "decision": "Search longer, give a treat, respect bin preference, or finish?",
+      "outcome": "Service pay, elapsed time, supplies used and delayed feedback.",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "2–5, 7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L6260-L6292",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "5, 7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L6995-L7058",
+          "basis": "source checked"
+        }
+      ]
+    },
+    {
+      "id": "stops",
+      "title": "Refuel, restock, dispose",
+      "icons": [
+        "gas",
+        "store",
+        "park"
+      ],
+      "action": "Visit Pitstop, QuikMart or a park as resources require.",
+      "decision": "Pay for convenience or spend extra travel time to conserve cash?",
+      "outcome": "Fuel and supplies replenished; truck waste removed.",
+      "status": "documented",
+      "evidence": [
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "title": "Close the working day",
+      "icons": [
+        "day",
+        "bag",
+        "contract"
+      ],
+      "action": "End the day, review the receipt and customer feedback, then continue.",
+      "decision": "Finish more work before sunset or accept unfinished jobs?",
+      "outcome": "Net earnings and satisfaction change; waste in truck clears (overflow may cost).",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "5, 7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L7163-L7186",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "7–9",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L7257-L7271",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "6, 9",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L7340-L7347",
+          "basis": "source checked"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "start",
+      "to": "office",
+      "label": "Begin / resume at office when applicable",
+      "kind": "entry"
+    },
+    {
+      "from": "office",
+      "to": "route",
+      "label": "Go to Work",
+      "kind": "main"
+    },
+    {
+      "from": "route",
+      "to": "yard",
+      "label": "Choose client",
+      "kind": "main"
+    },
+    {
+      "from": "yard",
+      "to": "route",
+      "label": "Job summary → next stop",
+      "kind": "loop"
+    },
+    {
+      "from": "route",
+      "to": "stops",
+      "label": "As needed",
+      "kind": "optional"
+    },
+    {
+      "from": "stops",
+      "to": "route",
+      "label": "Resume route",
+      "kind": "loop"
+    },
+    {
+      "from": "route",
+      "to": "office",
+      "label": "Return to office",
+      "kind": "loop"
+    },
+    {
+      "from": "office",
+      "to": "close",
+      "label": "End Day",
+      "kind": "main"
+    },
+    {
+      "from": "close",
+      "to": "office",
+      "label": "Next day",
+      "kind": "loop"
+    }
+  ],
+  "systems": [
+    {
+      "id": "clients",
+      "title": "Clients & contracts",
+      "icons": [
+        "inbox",
+        "contract"
+      ],
+      "description": "Leads become recurring clients. Rates, dogs, yard size, disposal preference and satisfaction define the service relationship.",
+      "inputs": "Leads + player acceptance",
+      "outputs": "Scheduled visits + recurring income",
+      "connections": "Scheduling, yard simulation, customer feedback",
+      "status": "documented",
+      "evidence": [
+        {
+          "rules_section": "5–6, 8",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        }
+      ]
+    },
+    {
+      "id": "space",
+      "title": "Scheduling & geography",
+      "icons": [
+        "map",
+        "house"
+      ],
+      "description": "Weekday assignments create the daily regular route. On-call jobs supplement it. Four peripheral neighborhoods now have distinct, hand-authored road geometry (backbone + spur per area); a fifth, office-centered district is agreed in scope but not yet built.",
+      "inputs": "Client area + assigned weekday",
+      "outputs": "Daily jobs + destination choices",
+      "connections": "Travel, time, fuel",
+      "status": "mixed",
+      "evidence": [
+        {
+          "rules_section": "6–7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        },
+        {
+          "rules_section": "10",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L9060-L9161",
+          "basis": "source checked"
+        }
+      ]
+    },
+    {
+      "id": "travel",
+      "title": "Travel & working time",
+      "icons": [
+        "route",
+        "gas"
+      ],
+      "description": "Driving spends fuel using positional distance and office hops. Time currently uses the separate legacy estimate. Sunset blocks new yards.",
+      "inputs": "Vehicle node + selected stop",
+      "outputs": "Fuel used + elapsed time",
+      "connections": "Route, economy, availability",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "6–7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L5442-L5456",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L5801-L5814",
+          "basis": "source checked"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "title": "Yard simulation",
+      "icons": [
+        "dog",
+        "pile",
+        "scoop"
+      ],
+      "description": "Terrain, fog of war, dogs and persistent waste make searching an efficiency and quality tradeoff. Leaving the gate completes a visit.",
+      "inputs": "Client + yard + time + supplies",
+      "outputs": "Work done + missed waste + pay",
+      "connections": "Inventory, customer feedback, time",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "2–5",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        },
+        {
+          "rules_section": "5",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L6995-L7058",
+          "basis": "source checked"
+        }
+      ]
+    },
+    {
+      "id": "resources",
+      "title": "Inventory & amenities",
+      "icons": [
+        "bag",
+        "bucket",
+        "bin"
+      ],
+      "description": "Bags gate new jobs, treats calm dogs, gloves wear out. Fuel, store purchases and disposal compete for cash and time.",
+      "inputs": "Cash + route choices + work",
+      "outputs": "Stock, fuel and truck waste",
+      "connections": "Yard access, travel, operating costs",
+      "status": "documented",
+      "evidence": [
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        }
+      ]
+    },
+    {
+      "id": "career",
+      "title": "Economy & career",
+      "icons": [
+        "day",
+        "contract"
+      ],
+      "description": "Service pay and occasional tips fund operations. Feedback affects retention; receipts and history summarize performance. Save/continue and retirement preserve career records.",
+      "inputs": "Service revenue + expenses + feedback",
+      "outputs": "Cash, satisfaction, history, high score",
+      "connections": "Next day, client population, persistence",
+      "status": "checked",
+      "evidence": [
+        {
+          "rules_section": "1, 5, 8–9",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html",
+          "basis": "documented"
+        },
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L6995-L7058",
+          "basis": "source checked"
+        },
+        {
+          "rules_section": "7",
+          "code": "https://github.com/jacobmentalconstruct/Pet-Yard-Pick-Up/blob/317f6cc/index.html#L7257-L7271",
+          "basis": "source checked"
+        }
+      ]
+    }
+  ],
+  "feedback_loops": [
+    {
+      "label": "Quality → retention",
+      "description": "Missed waste or wrong bin use can reduce satisfaction; lost clients change future work."
+    },
+    {
+      "label": "Efficiency → capacity",
+      "description": "Less travel and better search choices preserve working time and operating resources."
+    },
+    {
+      "label": "Revenue → reinvestment",
+      "description": "Paid jobs fund fuel, bags and other supplies for future work."
+    }
+  ],
+  "future": [
+    {
+      "id": "world",
+      "title": "Five-neighborhood world",
+      "description": "Central office district + four peripheral neighborhoods. The four peripheral neighborhoods have distinct authored layouts on a shared renderer (Neighborhood POC); the office district is agreed in scope but not yet built.",
+      "status": "in development"
+    },
+    {
+      "id": "dashboard",
+      "title": "Driving Dashboard",
+      "description": "Map-based destination selection, preview of travel costs and operational metrics.",
+      "status": "planned"
+    },
+    {
+      "id": "road_economy",
+      "title": "Unified travel costs",
+      "description": "Derive local fuel/time from backbone + spur geometry; retain calibrated inter-area commute hops.",
+      "status": "planned"
+    },
+    {
+      "id": "failure",
+      "title": "Stranding & recovery",
+      "description": "Paid recovery until unaffordable, then game over. Current empty-tank behavior is different: non-gas trips are blocked when already empty.",
+      "status": "planned"
+    }
+  ],
+  "notes": [
+    "Evidence is pinned to 317f6cc; this is not a live scan of the moving branch.",
+    "GAME_RULES.md §6 has stale flat-per-job gas wording; driveToward and finishYard establish distance-based fuel. §7 also contradicts itself about overnight waste; endDay resets truckBags to zero.",
+    "The current route is a legacy lot grid, not the proposed Driving Dashboard. Four territories now have distinct composed geometry on an experimental Neighborhood POC screen (reached from Map); the fifth, office-centered territory is not yet built, and none of this is wired into the live route/gas economy yet.",
+    "Landmark building artwork is from the design reference and may not appear in the current route.",
+    "This is a manually curated derivation from code, rules and agreed intent; not an exhaustive call graph or automatically inferred state machine."
+  ],
+  "overview_flow": [
+    {
+      "label": "Start career",
+      "connector": "→"
+    },
+    {
+      "label": "Office planning",
+      "connector": "→"
+    },
+    {
+      "label": "Daily route",
+      "connector": "↔"
+    },
+    {
+      "label": "Yard / amenities",
+      "connector": "→"
+    },
+    {
+      "label": "Office / receipt",
+      "connector": "↺"
+    },
+    {
+      "label": "Next day",
+      "connector": ""
+    }
+  ],
+  "career_summary": "Return to the office, accept new leads, tune the weekly schedule and continue working. Save/continue preserves progress; voluntary retirement closes a career and records its score.",
+  "artwork_note": "Landmark buildings are reference assets, not a claim about the live route screen."
+}
