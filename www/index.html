@@ -9297,7 +9297,6 @@
       // neighborhood geometry rather than constructing separate miniature
       // representations" instruction.
       function buildAreaLandscapeGroups(areaId, opts) {
-        const forOverworld = !!(opts && opts.overworld);
         const interactiveHouses = !!(opts && opts.interactiveHouses);
         const interactivePois = !!(opts && opts.interactivePois);
         const STAGE_W = 440;
@@ -9323,19 +9322,16 @@
           return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD');
         });
 
-        // Ground: a decorative organic backdrop (style reference only - not
-        // tied to any real geometry), same recipe as the Maple Lane sample,
-        // tinted per area via the composition's groundFill. In the combined
-        // overworld this same blob is drawn with no outline, directly on a
-        // shared backdrop, so adjoining areas read as one continuous
-        // illustrated landmass rather than five bordered cards - the single-
-        // area preview keeps the outline, since there it is the only ground
-        // on the stage.
-        const groundStroke = forOverworld ? '' : ' stroke="#2c352c" stroke-width="2.5"';
-        const groundHtml =
-          (forOverworld ? '' : '<path d="M 42,64 C 120,30 310,26 392,62 C 434,114 430,230 388,272 C 312,298 110,296 48,264 C 14,210 12,116 42,64 Z" fill="rgba(42,54,38,0.14)"/>') +
-          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="' + comp.groundFill + '"' + groundStroke + '/>' +
-          '<path d="M 68,78 C 138,52 296,50 368,78 C 398,118 396,204 364,238 C 296,262 128,260 72,234 C 46,192 44,118 68,78 Z" fill="#c0d9a7" opacity="0.4"/>';
+        // No visible ground layer is drawn here any more - a neighborhood
+        // composition is a transparent SVG of its roads/houses/landmarks/
+        // scenery, and whatever surface it's placed into (the overworld's
+        // shared backdrop, or the single-area wrap's own CSS background,
+        // tinted per area via comp.groundFill) owns the terrain. The same
+        // organic footprint shape is kept, invisible, as a click hitbox:
+        // the overworld's "tap this neighborhood" action needs something
+        // filled under the empty space between roads/houses, or taps there
+        // would fall through to nothing.
+        const groundHitboxHtml = '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="transparent" pointer-events="all"/>';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
         const backboneD = 'M ' + backboneStage.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L ');
@@ -9416,7 +9412,7 @@
           stageW: STAGE_W, stageH: STAGE_H, cx: CX, cy: CY,
           comp: comp, areaName: areaName,
           entryStage: toStage(comp.entry), waypointStages: waypointStages,
-          groundHtml: groundHtml, roadHtml: roadHtml, spursHtml: spursHtml,
+          groundHitboxHtml: groundHitboxHtml, roadHtml: roadHtml, spursHtml: spursHtml,
           nodeDotsHtml: nodeDotsHtml, propsHtml: propsHtml,
           houses: houses, attachments: attachments
         };
@@ -9432,7 +9428,6 @@
         const bannerHtml = placeIconAt(svgAreaBannerIcon(g.areaName), 180, 40, g.cx, 22);
         return (
           '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + g.stageW + ' ' + g.stageH + '" fill="none" aria-label="' + escapeHtml(g.areaName) + ' neighborhood">' +
-            '<g id="poc-ground">' + g.groundHtml + '</g>' +
             '<g id="poc-road">' + g.roadHtml + '</g>' +
             '<g id="poc-spurs">' + g.spursHtml + '</g>' +
             '<g id="poc-nodes">' + g.nodeDotsHtml + '</g>' +
@@ -9451,6 +9446,7 @@
       // separately drawn miniature.
       function renderOverworldSvg(opts) {
         const interactiveHouses = !!(opts && opts.interactiveHouses);
+        const interactivePois = !!(opts && opts.interactivePois);
         const interactiveAreas = !!(opts && opts.interactiveAreas);
         const OW_SIZE = 700;
         const CENTER = { x: OW_SIZE / 2, y: OW_SIZE / 2 };
@@ -9484,7 +9480,7 @@
         }
 
         const groupsById = {};
-        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { overworld: true, interactiveHouses: interactiveHouses }); });
+        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { interactiveHouses: interactiveHouses, interactivePois: interactivePois }); });
 
         // Nameplate sizing (needed below for both the backdrop's bounds and
         // the labels themselves). svgAreaBannerIcon's own native size is
@@ -9563,9 +9559,12 @@
           // honors over this one when the pointer is directly on it - same
           // nearest-wins precedence the click delegation already has.
           const areaTooltip = interactiveAreas ? '<title>View ' + escapeHtml(areaName) + ' up close</title>' : '';
+          // The hitbox (invisible) only needs to exist when this group is
+          // itself a click target - otherwise it's dead weight in the DOM.
+          const groundHitbox = interactiveAreas ? g.groundHitboxHtml : '';
           return (
             '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')"' + openAttrs + '>' +
-              areaTooltip + g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
+              areaTooltip + groundHitbox + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
             '</g>'
           );
         }).join('');
@@ -9621,7 +9620,7 @@
             '" data-action="poc-select-area" data-area-id="OVERWORLD"' + (isOverworld ? ' disabled' : '') + '>' +
             'Overworld</button>';
 
-        let stageHtml, noteHtml, distanceListHtml;
+        let stageHtml, noteHtml, distanceListHtml, wrapStyle = '';
         if (isOverworld) {
           stageHtml = renderOverworldSvg();
           noteHtml = 'Experimental: all five authored neighborhoods, scaled and placed in their real cardinal positions around the office, connected by the roads they already use to reach it.';
@@ -9629,6 +9628,12 @@
         } else {
           const g = buildAreaLandscapeGroups(areaId, { interactiveHouses: true, interactivePois: true });
           stageHtml = renderSingleAreaStageSvg(g);
+          // The composition no longer draws its own ground layer (the
+          // consuming surface owns the terrain now) - this wrap is that
+          // surface for the single-area view, so it tints itself from the
+          // same per-area comp.groundFill the old drawn ground used, to
+          // keep each neighborhood's subtle color identity.
+          wrapStyle = ' style="background:' + escapeHtml(g.comp.groundFill) + ';"';
           noteHtml = 'Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.' +
             (g.comp.tempHouses ? ' Houses shown here are temporary placeholders, not saved clients.' : '');
           const distanceRowsHtml = g.houses.map(function (c, i) {
@@ -9655,7 +9660,7 @@
 
             '<div class="office-body">' +
               '<div class="poc-area-tabs">' + tabsHtml + '</div>' +
-              '<div class="neighborhood-poc-wrap' + (isOverworld ? ' is-overworld' : '') + '">' + stageHtml + '</div>' +
+              '<div class="neighborhood-poc-wrap' + (isOverworld ? ' is-overworld' : '') + '"' + wrapStyle + '>' + stageHtml + '</div>' +
               '<div class="empty-note">' + noteHtml + '</div>' +
               distanceListHtml +
             '</div>' +
