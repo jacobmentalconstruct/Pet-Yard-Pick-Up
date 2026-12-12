@@ -3377,7 +3377,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-birch',
-              localPos: { x: -18, y: 14 },
+              localPos: { x: -4, y: 6 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3390,7 +3390,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-birch',
-              localPos: { x: -32, y: -6 },
+              localPos: { x: -34, y: -2 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             }
@@ -9170,7 +9170,13 @@
         },
         'area-birch': {
           entry: { x: 36, y: -14 },
-          waypoints: { wp1: { x: 6, y: -2 }, wp2: { x: -12, y: -16 } },
+          // wp1/wp2 reshaped (and disp-gas-birch/disp-park-birch nudged)
+          // to open up the bend at the gas station - the original
+          // waypoints put wp2 almost directly above the gas stop, folding
+          // the road back on itself there (~135 deg turn) and overlapping
+          // the landmark icon and a nearby house's driveway. See
+          // GAME_RULES.md section 10.
+          waypoints: { wp1: { x: 10, y: -10 }, wp2: { x: -18, y: -10 } },
           order: ['ENTRY', 'wp1', 'disp-gas-birch', 'wp2', 'disp-park-birch'],
           groundFill: '#b0cca2',
           scenery: [
