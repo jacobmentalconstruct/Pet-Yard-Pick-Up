@@ -9406,10 +9406,34 @@
         const groupsById = {};
         areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { overworld: true, interactiveHouses: interactiveHouses }); });
 
+        // Nameplate sizing (needed below for both the backdrop's bounds and
+        // the labels themselves). svgAreaBannerIcon's own native size is
+        // 180x40; placeIconAt only translates (it doesn't resize the
+        // markup it's given), so the w/h passed to it MUST match the scale
+        // passed to svgAreaBannerIcon, or the centering math is computed
+        // for one size while a different size actually renders.
+        const BANNER_SCALE = 0.6;
+        const bannerW = 180 * BANNER_SCALE;
+        const bannerH = 40 * BANNER_SCALE;
+
         // One continuous landmass under every neighborhood, so the gaps
         // between them read as fields the roads cross, not empty space
-        // between separate cards.
-        const backdropHtml = '<rect x="38" y="38" width="' + (OW_SIZE - 76) + '" height="' + (OW_SIZE - 76) + '" rx="150" fill="#cddfb0"/>';
+        // between separate cards. Sized from the actual rendered content's
+        // bounds (each area's own half-footprint, the office-to-area
+        // RADIUS, and the nameplate hanging below the south area) plus a
+        // margin - a fixed inset here previously clipped the Oakridge Ave
+        // nameplate and the east/west areas' edge scenery, since it wasn't
+        // computed from what's actually drawn.
+        const halfAreaW = groupsById['area-office'].stageW * AREA_SCALE / 2;
+        const halfAreaH = groupsById['area-office'].stageH * AREA_SCALE / 2;
+        const backdropMargin = 24;
+        const backdropLeft = CENTER.x - RADIUS - halfAreaW - backdropMargin;
+        const backdropTop = CENTER.y - RADIUS - halfAreaH - backdropMargin;
+        const backdropRight = CENTER.x + RADIUS + halfAreaW + backdropMargin;
+        const backdropBottom = CENTER.y + RADIUS + halfAreaH + bannerH + 6 + backdropMargin;
+        const backdropHtml = '<rect x="' + backdropLeft.toFixed(1) + '" y="' + backdropTop.toFixed(1) +
+          '" width="' + (backdropRight - backdropLeft).toFixed(1) + '" height="' + (backdropBottom - backdropTop).toFixed(1) +
+          '" rx="110" fill="#cddfb0"/>';
 
         // Connecting roads run from the Office District's actual crossroads
         // arm to each neighborhood's actual entry point (not slot centers),
@@ -9447,15 +9471,9 @@
         // A small nameplate (the same ribbon-banner SVG the single-area
         // preview already uses, just scaled down) instead of plain text -
         // plain text sat right against the ground blob's own fill/scenery
-        // and was easy to lose at a glance. svgAreaBannerIcon's own native
-        // size is 180x40; placeIconAt only translates (it doesn't resize
-        // the markup it's given), so the w/h passed to it here MUST match
-        // the scale passed to svgAreaBannerIcon, or the centering math
-        // below is computed for one size while a different size actually
-        // renders.
-        const BANNER_SCALE = 0.6;
-        const bannerW = 180 * BANNER_SCALE;
-        const bannerH = 40 * BANNER_SCALE;
+        // and was easy to lose at a glance. BANNER_SCALE/bannerW/bannerH
+        // are computed above, alongside the backdrop sizing that also
+        // depends on them.
         const labelsHtml = areaIds.map(function (id) {
           const g = groupsById[id];
           const s = slots[id];
