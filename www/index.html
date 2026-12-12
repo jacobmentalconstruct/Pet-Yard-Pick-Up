@@ -694,6 +694,13 @@
       background: var(--map-turf);
       border: 1px solid var(--border);
       border-radius: 8px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .map-weekday-chip-active {
+      background: var(--accent, #9fe08b);
+      border-color: #2f4d38;
     }
 
     .map-weekday-name {
@@ -786,6 +793,64 @@
       background: var(--accent, #9fe08b);
       color: #1b2418;
       cursor: default;
+    }
+
+    /* Driving Dashboard (Step B) */
+    .dash-area-tab-here {
+      box-shadow: inset 0 0 0 2px #2f4d38;
+    }
+
+    .dash-area-count {
+      display: inline-block;
+      margin-left: 5px;
+      background: #2f4d38;
+      color: #fff8d6;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 8px;
+      vertical-align: middle;
+    }
+
+    .dash-stat-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border-strong);
+      border: 2px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      margin: 0 0 10px;
+    }
+
+    .dash-stat {
+      background: var(--term-bg);
+      padding: 8px 4px;
+      text-align: center;
+    }
+
+    .dash-stat-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #9ec0a6;
+      margin-bottom: 2px;
+    }
+
+    .dash-stat-value {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--term-accent);
+    }
+
+    .dash-vehicle-line {
+      font-size: 12px;
+      color: var(--ink-muted);
+      text-align: center;
+      margin: 8px 4px 0;
     }
 
     /* =========================================
@@ -3740,7 +3805,10 @@
         highScore: null,
         hasActiveRun: false,
         resumeUi: 'OFFICE_ROOM',
-        retirementSummary: null
+        retirementSummary: null,
+        dashboardAreaId: null, // which neighborhood the Driving Dashboard is VIEWING - independent of world.vehicleNode, so browsing is free
+        dashboardExamineId: null, // clientId / disposal id / 'OFFICE' whose read-only examine card is open on the Driving Dashboard
+        mapWeekdayFilter: null // 1..5 or null - which weekday's houses the Map's overworld is visually isolating
       };
 
       /* =====================================================================
@@ -5620,6 +5688,15 @@
         render();
       }
 
+      // Tapping a weekday chip on the Map isolates that day's houses;
+      // tapping the active one again clears the filter. A view toggle
+      // only - no schedule or world state changes.
+      function selectMapWeekday(day) {
+        if (world.ui !== 'MAP') return;
+        uiState.mapWeekdayFilter = uiState.mapWeekdayFilter === day ? null : day;
+        render();
+      }
+
       // Visual proof-of-concept for the backbone+spur neighborhood road
       // primitive - see GAME_RULES.md section 10. Reached from a button on
       // the Map screen; not yet part of normal play.
@@ -5650,6 +5727,67 @@
 
       function closeNeighborhoodPoc() {
         world.ui = 'MAP';
+        render();
+      }
+
+      /* --- DRIVING DASHBOARD (Step B) ---
+         The dashboard's own neighborhood selection is a view, not a
+         position: it never moves the truck or costs time/fuel, so it has
+         nothing in common with goToNeighborhood/driveToward beyond reading
+         world.vehicleNode to show where the truck actually is. */
+      function getVehicleAreaId() {
+        if (world.vehicleNode === 'OFFICE') return 'area-office';
+        const c = getClientById(world.vehicleNode);
+        if (c) return c.areaId;
+        const d = getDisposalById(world.vehicleNode);
+        if (d) return d.areaId;
+        return 'area-office';
+      }
+
+      function getDashboardNodeLabel(nodeId) {
+        if (!nodeId || nodeId === 'OFFICE') return 'Office';
+        const c = getClientById(nodeId);
+        if (c) return c.name;
+        const d = getDisposalById(nodeId);
+        if (d) return d.name;
+        return nodeId;
+      }
+
+      // Today's pending+in-progress job count for one territory - what the
+      // dashboard's area tabs badge, separate from the Map's weekly
+      // active/lead counts (which cover the whole week, not just today).
+      function getAreaRemainingJobCount(areaId) {
+        let n = 0;
+        const visits = Object.values(world.visitsByClientId);
+        for (let i = 0; i < visits.length; i++) {
+          const v = visits[i];
+          if (v.status !== 'PENDING' && v.status !== 'IN_PROGRESS') continue;
+          const c = getClientById(v.clientId);
+          if (c && c.areaId === areaId) n++;
+        }
+        return n;
+      }
+
+      function selectDashboardArea(areaId) {
+        if (world.location !== 'NEIGHBORHOOD' || world.ui !== 'ROUTE') return;
+        uiState.dashboardAreaId = areaId;
+        render();
+      }
+
+      // Opening a destination's read-only examine card is free - it never
+      // moves the truck or spends time/fuel. Only the explicit action
+      // inside it (enter-yard / open-location, the same existing handlers
+      // every other entry point into those already uses) actually drives
+      // there.
+      function examineDashboardDest(id) {
+        if (world.location !== 'NEIGHBORHOOD' || world.ui !== 'ROUTE') return;
+        uiState.dashboardExamineId = id;
+        playSound('click');
+        render();
+      }
+
+      function closeDashboardExamine() {
+        uiState.dashboardExamineId = null;
         render();
       }
 
@@ -5836,6 +5974,7 @@
         uiState.confirmModal = null;
         uiState.fxList = [];
         uiState.routeNotice = null;
+        uiState.dashboardExamineId = null;
 
         ensureDailyVisits();
         world.activeVisitId = null;
@@ -9015,6 +9154,104 @@
         );
       }
 
+      // Driving Dashboard's own read-only destination card - examining is
+      // free (Step B: "browsing and examination are free"), only the
+      // button inside actually travels there, and it does that by calling
+      // the exact same handlers (enterYard/openLocationScreen) every other
+      // entry point into them already uses, so nothing about yard entry,
+      // disposal or shopping changes.
+      function renderDashboardExamineOverlayHtml() {
+        if (!uiState.dashboardExamineId || !world) return '';
+        const id = uiState.dashboardExamineId;
+        const row = function (label, value) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info"><div class="location-row-label">' + escapeHtml(label) + '</div></div>' +
+              '<div class="location-row-cost">' + value + '</div>' +
+            '</div>'
+          );
+        };
+        const isVehicleHere = world.vehicleNode === id;
+        const travelSecs = estimateTravelSeconds(world.vehicleNode, id);
+
+        const client = getClientById(id);
+        if (client) {
+          const visit = world.routeDay === world.day ? world.visitsByClientId[id] : null;
+          const dogNameList = Array.isArray(client.dogNames) && client.dogNames.length > 0 ? ' (' + client.dogNames.map(escapeHtml).join(', ') + ')' : '';
+          const dogText = (client.dogs === 1 ? '1 dog' : client.dogs + ' dogs') + dogNameList;
+
+          let statusText, actionHtml;
+          if (!visit) {
+            statusText = client.status === 'LEAD' ? 'Not accepted yet' : 'Not on today’s route';
+            actionHtml = client.status === 'LEAD'
+              ? '<p class="location-row-label" style="margin:10px 0 0;">Accept this lead from the Inbox to add it to a route.</p>'
+              : '';
+          } else if (visit.status === 'CLEANED') {
+            statusText = 'Done today';
+            actionHtml = '';
+          } else if (visit.status === 'SKIPPED') {
+            statusText = 'Skipped today';
+            actionHtml = '';
+          } else if (visit.status === 'PENDING' && isPastSunset()) {
+            statusText = 'Too dark to start';
+            actionHtml = '';
+          } else {
+            statusText = visit.status === 'IN_PROGRESS' ? 'In progress' : 'Pending';
+            const btnLabel = visit.status === 'IN_PROGRESS'
+              ? 'Resume Yard'
+              : (isVehicleHere ? 'Start Yard' : 'Drive Here (' + formatDuration(travelSecs) + ')');
+            actionHtml = '<button type="button" class="btn btn-primary btn-block" style="margin-top:10px;" data-action="enter-yard" data-id="' + escapeHtml(id) + '">' + btnLabel + '</button>';
+          }
+
+          return (
+            '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="dash-examine-title" data-backdrop-close="close-dashboard-examine">' +
+              '<div class="overlay-card">' +
+                '<div class="overlay-header">' +
+                  '<div class="overlay-kicker">' + (isVehicleHere ? 'Truck here' : 'Client') + '</div>' +
+                  '<h2 id="dash-examine-title" class="overlay-title">' + escapeHtml(client.name) + '</h2>' +
+                '</div>' +
+                '<div class="overlay-body">' +
+                  row('Dogs', escapeHtml(dogText)) +
+                  (client.status === 'ACTIVE' || client.status === 'ON_CALL' ? row('Rate', formatDollars(client.rateCents) + '/visit') : '') +
+                  row('Status', escapeHtml(statusText)) +
+                  (visit && !isVehicleHere ? row('Drive Time', formatDuration(travelSecs)) : '') +
+                  actionHtml +
+                '</div>' +
+                '<button type="button" class="btn btn-secondary btn-block" data-action="close-dashboard-examine">Close</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+
+        const disp = getDisposalById(id);
+        if (disp) {
+          const area = getAreaById(disp.areaId);
+          const kindLabel = disp.kind === 'GAS' ? 'Gas station' : (disp.kind === 'STORE' ? 'Store' : 'Park');
+          const btnLabel = isVehicleHere ? 'Go In' : 'Drive Here (' + formatDuration(travelSecs) + ')';
+          return (
+            '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="dash-examine-title" data-backdrop-close="close-dashboard-examine">' +
+              '<div class="overlay-card">' +
+                '<div class="overlay-header">' +
+                  '<div class="overlay-kicker">' + escapeHtml(kindLabel) + '</div>' +
+                  '<h2 id="dash-examine-title" class="overlay-title">' + escapeHtml(disp.name) + '</h2>' +
+                '</div>' +
+                '<div class="overlay-body">' +
+                  (disp.subtitle ? '<p class="location-row-label" style="margin:0 0 10px;">' + escapeHtml(disp.subtitle) + '</p>' : '') +
+                  row('Neighborhood', area ? escapeHtml(area.name) : '&mdash;') +
+                  row('Base Cost', formatDollars(disp.costBaseCents)) +
+                  row('Cost per Bag', formatDollars(disp.costPerBagCents)) +
+                  row('Drive Time', isVehicleHere ? 'Parked here' : formatDuration(travelSecs)) +
+                  '<button type="button" class="btn btn-primary btn-block" style="margin-top:10px;" data-action="open-location" data-id="' + escapeHtml(id) + '">' + btnLabel + '</button>' +
+                '</div>' +
+                '<button type="button" class="btn btn-secondary btn-block" data-action="close-dashboard-examine">Close</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+
+        return '';
+      }
+
       function describeNeighbors(before, after) {
         if (before && after) return 'Between ' + escapeHtml(before.name) + ' &amp; ' + escapeHtml(after.name);
         if (after) return 'Before ' + escapeHtml(after.name);
@@ -9029,20 +9266,28 @@
       // creating another independent map screen" instruction - not a
       // second copy of the day-picker's count logic, just the same counts
       // renderServiceDayPicker already computes, shown read-only here.
+      // Tapping a weekday chip isolates that weekday's houses on the map
+      // below (see highlightClientIds on renderOverworldSvg/
+      // buildAreaLandscapeGroups) - tapping the same chip again clears it.
+      // Purely a view filter: it changes nothing about any client's actual
+      // schedule.
       function renderWeekdayStripHtml() {
         const weekdayNames = CONFIG.seasons.weekdayNames;
         const counts = [0, 0, 0, 0, 0];
         getActiveClients().forEach(function (c) {
           if (Number.isInteger(c.serviceDay) && c.serviceDay >= 1 && c.serviceDay <= weekdayNames.length) counts[c.serviceDay - 1]++;
         });
+        const filter = uiState.mapWeekdayFilter;
         return (
-          '<div class="map-weekday-strip" aria-label="Clients scheduled per weekday">' +
+          '<div class="map-weekday-strip" aria-label="Clients scheduled per weekday - tap to isolate a day">' +
             weekdayNames.map(function (name, i) {
+              const day = i + 1;
+              const isActive = filter === day;
               return (
-                '<div class="map-weekday-chip">' +
+                '<button type="button" class="map-weekday-chip' + (isActive ? ' map-weekday-chip-active' : '') + '" data-action="select-map-weekday" data-day="' + day + '">' +
                   '<span class="map-weekday-name">' + name + '</span>' +
                   '<span class="map-weekday-count">' + counts[i] + '</span>' +
-                '</div>'
+                '</button>'
               );
             }).join('') +
           '</div>'
@@ -9073,7 +9318,11 @@
         // with houses made clickable so this is the production map, not
         // just the Neighborhood POC's inspection copy of it. See
         // GAME_RULES.md section 10.
-        const svgHtml = renderOverworldSvg({ interactiveHouses: true, interactiveAreas: true });
+        const weekdayFilter = uiState.mapWeekdayFilter;
+        const highlightClientIds = weekdayFilter
+          ? new Set(world.clients.filter(function (c) { return c.status === 'ACTIVE' && c.serviceDay === weekdayFilter; }).map(function (c) { return c.id; }))
+          : null;
+        const svgHtml = renderOverworldSvg({ interactiveHouses: true, interactiveAreas: true, highlightClientIds: highlightClientIds });
 
         return (
           '<main class="office-window view-transition">' +
@@ -9299,6 +9548,16 @@
       function buildAreaLandscapeGroups(areaId, opts) {
         const interactiveHouses = !!(opts && opts.interactiveHouses);
         const interactivePois = !!(opts && opts.interactivePois);
+        // A caller (the Driving Dashboard) can redirect what tapping a
+        // house/POI does - its own read-only examine card, not the Client
+        // Contract or Location Info popup the Map/POC views open - without
+        // this primitive needing to know anything about dashboards.
+        const houseAction = (opts && opts.houseAction) || 'open-map-house';
+        const poiAction = (opts && opts.poiAction) || 'open-poc-location-info';
+        // A caller (the Map's weekday filter) can pass a Set of client ids
+        // to visually isolate - every other house dims, with no change to
+        // any client's actual schedule.
+        const highlightClientIds = (opts && opts.highlightClientIds) || null;
         const STAGE_W = 440;
         const STAGE_H = 300;
         const SCALE_X = 4.5;
@@ -9318,8 +9577,13 @@
         // unsaved house records in the same shape world.clients rows have,
         // so every downstream step (spurs, icons, distance list) treats
         // them identically to real houses without any special-casing.
+        // ON_CALL clients are today-only filler jobs (see ensureDailyVisits/
+        // generateOnCallClient), but they're real jobs on the operational
+        // map for as long as they exist, so they show as houses the same
+        // as an ACTIVE client - this is what the Driving Dashboard (which
+        // reuses this same composition) needs.
         const houses = comp.tempHouses || world.clients.filter(function (c) {
-          return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD');
+          return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD' || c.status === 'ON_CALL');
         });
 
         // No visible ground layer is drawn here any more - a neighborhood
@@ -9364,7 +9628,7 @@
           if (s.kind !== 'POI') return;
           const p = toStage(s.local);
           const poiHtml = interactivePois
-            ? placeIconAtInteractive(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30, 'open-poc-location-info', s.ref.id, s.ref.name + (s.ref.subtitle ? ' — ' + s.ref.subtitle : ''))
+            ? placeIconAtInteractive(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30, poiAction, s.ref.id, s.ref.name + (s.ref.subtitle ? ' — ' + s.ref.subtitle : ''))
             : placeIconAt(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30);
           props.push({ y: p.y - 30, html: poiHtml });
         });
@@ -9379,9 +9643,22 @@
         houses.forEach(function (c) {
           const p = toStage(c.localPos);
           const dogNameList = Array.isArray(c.dogNames) && c.dogNames.length > 0 ? ' (' + c.dogNames.join(', ') + ')' : '';
-          const houseHtml = interactiveHouses
-            ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y, 'open-map-house', c.id, c.name + dogNameList)
-            : placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y);
+          // Today's visit status, if there is one - lets the Driving
+          // Dashboard show completion at a glance (and resets itself every
+          // new day along with world.visitsByClientId, so it never lingers
+          // on the Map once today's route is over).
+          const visit = world.routeDay === world.day ? world.visitsByClientId[c.id] : null;
+          const isDoneToday = !!(visit && (visit.status === 'CLEANED' || visit.status === 'SKIPPED'));
+          const doneTag = isDoneToday ? ' — done today' : '';
+          const houseHtmlInner = interactiveHouses
+            ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, isDoneToday), 60, 48, p.x, p.y, houseAction, c.id, c.name + dogNameList + doneTag)
+            : placeIconAt(svgHouseIcon(c.paletteIndex, isDoneToday), 60, 48, p.x, p.y);
+          // A weekday filter dims every house not in the highlighted set,
+          // isolating that day's houses without hiding the rest of the
+          // neighborhood's context.
+          const houseHtml = highlightClientIds && !highlightClientIds.has(c.id)
+            ? '<g opacity="0.28">' + houseHtmlInner + '</g>'
+            : houseHtmlInner;
           props.push({ y: p.y, html: houseHtml });
         });
         // Decorative scenery only - hand-placed per area in
@@ -9448,6 +9725,7 @@
         const interactiveHouses = !!(opts && opts.interactiveHouses);
         const interactivePois = !!(opts && opts.interactivePois);
         const interactiveAreas = !!(opts && opts.interactiveAreas);
+        const highlightClientIds = (opts && opts.highlightClientIds) || null;
         const OW_SIZE = 700;
         const CENTER = { x: OW_SIZE / 2, y: OW_SIZE / 2 };
         const RADIUS = 235;
@@ -9480,7 +9758,7 @@
         }
 
         const groupsById = {};
-        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { interactiveHouses: interactiveHouses, interactivePois: interactivePois }); });
+        areaIds.forEach(function (id) { groupsById[id] = buildAreaLandscapeGroups(id, { interactiveHouses: interactiveHouses, interactivePois: interactivePois, highlightClientIds: highlightClientIds }); });
 
         // Nameplate sizing (needed below for both the backdrop's bounds and
         // the labels themselves). svgAreaBannerIcon's own native size is
@@ -10065,67 +10343,25 @@
       }
 
       /* --- ROUTE VIEW --- */
-      function renderRouteHtml() {
+      // Step B: replaces the old flat house-grid Route screen's
+      // presentation with the Driving Dashboard - a territory overview
+      // (area tabs + today's remaining-job badge) over an enlarged view of
+      // whichever neighborhood is selected, built from the exact same
+      // buildAreaLandscapeGroups/renderSingleAreaStageSvg primitive the
+      // Map and Neighborhood POC already use. Every gameplay handler this
+      // used to call directly (enter-yard, open-location, return-office,
+      // request-end-day) is unchanged - only how a destination is reached
+      // is new: tapping a house/POI here opens a free, read-only examine
+      // card (renderDashboardExamineOverlayHtml) instead of acting
+      // immediately, and that card's own button is what actually calls
+      // enter-yard/open-location.
+      function renderDrivingDashboardHtml() {
         const visits = Object.values(world.visitsByClientId);
         const totalYards = visits.length;
         const doneYards = visits.filter(function (v) {
           return v.status === 'CLEANED' || v.status === 'SKIPPED';
         }).length;
         const pastSunset = isPastSunset();
-
-        const slotMap = {};
-        let maxRow = 1;
-        for (let i = 0; i < visits.length; i++) {
-          const v = visits[i];
-          const c = getClientById(v.clientId);
-          if (!c || !c.mapPos) continue;
-          slotMap[c.mapPos.x + ',' + c.mapPos.y] = { client: c, visit: v };
-          if (c.mapPos.y > maxRow) maxRow = c.mapPos.y;
-        }
-
-        let mapRowsHtml = '';
-        if (totalYards === 0) {
-          mapRowsHtml =
-            '<div class="empty-note" style="background: rgba(255,255,255,0.84); margin: 10px 4px;">' +
-              'No active clients scheduled today. Return to the Office to accept leads, or tap <strong>End Day</strong>.' +
-            '</div>';
-        } else {
-          for (let row = 0; row <= maxRow; row++) {
-            if (row > 0) {
-              const street = CONFIG.streetNames[(row - 1) % CONFIG.streetNames.length];
-              mapRowsHtml +=
-                '<div class="street-strip">' +
-                  '<span class="street-name">' + escapeHtml(street) + '</span>' +
-                '</div>';
-            }
-            mapRowsHtml +=
-              '<div class="map-block-row">' +
-                '<div class="lot-cell">' + renderHouseLotHtml(slotMap['0,' + row], pastSunset) + '</div>' +
-                '<div class="avenue-divider" aria-hidden="true"></div>' +
-                '<div class="lot-cell">' + renderHouseLotHtml(slotMap['1,' + row], pastSunset) + '</div>' +
-              '</div>';
-          }
-        }
-
-        const disposalHtml = CONFIG.disposal.locations.map(function (disp) {
-          const isHere = world.vehicleNode === disp.id;
-          const travelSecs = isHere ? 0 : estimateTravelSeconds(world.vehicleNode, disp.id);
-          const costLabel = isHere ? 'Parked here' : formatDuration(travelSecs) + ' drive';
-
-          return (
-            '<button type="button" class="disposal-btn' + (isHere ? ' is-vehicle-here' : '') + '"' +
-              ' data-node-id="' + escapeHtml(disp.id) + '"' +
-              ' data-action="open-location" data-id="' + escapeHtml(disp.id) + '">' +
-              (isHere ? '<span class="vehicle-tag">Truck here</span>' : '') +
-              svgDisposalBinIcon(disp.kind) +
-              '<div class="disposal-info">' +
-                '<div class="disposal-name">' + escapeHtml(disp.name) + '</div>' +
-                '<div class="disposal-sub">' + escapeHtml(disp.subtitle) + '</div>' +
-              '</div>' +
-              '<div class="disposal-cost">' + costLabel + '</div>' +
-            '</button>'
-          );
-        }).join('');
 
         const noticeHtml = uiState.routeNotice
           ? '<div class="notice-bar' + (uiState.routeNotice.isWarn ? ' is-warn' : '') + '">' +
@@ -10142,97 +10378,83 @@
           ? 'End Day & View Receipt'
           : (pastSunset ? 'End Day (Past Sunset · ' + (totalYards - doneYards) + ' left)' : 'End Day Early (' + (totalYards - doneYards) + ' left)');
 
+        const vehicleAreaId = getVehicleAreaId();
+        // Which neighborhood the player is VIEWING - defaults to wherever
+        // the truck physically is, but tapping another territory tab just
+        // changes this, with no cost, independent of world.vehicleNode.
+        const viewedAreaId = uiState.dashboardAreaId || vehicleAreaId;
+
+        const areaTabsHtml = CONFIG.areas.list.map(function (a) {
+          const isActive = a.id === viewedAreaId;
+          const isVehicleArea = a.id === vehicleAreaId;
+          const count = getAreaRemainingJobCount(a.id);
+          return (
+            '<button type="button" class="btn btn-secondary poc-area-tab' + (isActive ? ' poc-area-tab-active' : '') + (isVehicleArea ? ' dash-area-tab-here' : '') + '"' +
+              ' data-action="select-dashboard-area" data-area-id="' + escapeHtml(a.id) + '"' + (isActive ? ' disabled' : '') + '>' +
+              escapeHtml(a.name) +
+              (count > 0 ? '<span class="dash-area-count">' + count + '</span>' : '') +
+            '</button>'
+          );
+        }).join('');
+
+        const g = buildAreaLandscapeGroups(viewedAreaId, {
+          interactiveHouses: true,
+          interactivePois: true,
+          houseAction: 'examine-dashboard-dest',
+          poiAction: 'examine-dashboard-dest'
+        });
+        const stageHtml = renderSingleAreaStageSvg(g);
+
+        const vehicleAreaName = CONFIG.areas.list.filter(function (a) { return a.id === vehicleAreaId; })[0].name;
+        const vehicleLine = vehicleAreaId === viewedAreaId
+          ? 'Truck here: ' + escapeHtml(getDashboardNodeLabel(world.vehicleNode))
+          : 'Truck is in ' + escapeHtml(vehicleAreaName) + ' (' + escapeHtml(getDashboardNodeLabel(world.vehicleNode)) + ')';
+
+        const stat = function (label, value) {
+          return (
+            '<div class="dash-stat">' +
+              '<span class="dash-stat-label">' + escapeHtml(label) + '</span>' +
+              '<span class="dash-stat-value">' + value + '</span>' +
+            '</div>'
+          );
+        };
+
+        const hintText = totalYards === 0
+          ? 'No active clients scheduled today. Return to the Office to accept leads, or tap End Day.'
+          : (pastSunset ? 'After dark — wrap up the route.' : 'Tap a house or stop to look it over, then drive there.');
+
         return (
           '<main class="route-shell view-transition">' +
             renderDaylightStripHtml() +
             '<header class="top-bar">' +
               '<button type="button" class="btn btn-secondary btn-compact" data-action="return-office">' + officeBtnLabel + '</button>' +
               '<div class="top-bar-center">' +
-                '<h1 class="top-bar-title">Neighborhood Route</h1>' +
-                '<div class="top-bar-sub">' + doneYards + ' / ' + totalYards + ' yards done</div>' +
+                '<h1 class="top-bar-title">Driving Dashboard</h1>' +
+                '<div class="top-bar-sub">' + doneYards + ' / ' + totalYards + ' jobs done</div>' +
               '</div>' +
               '<div class="top-bar-right">' +
                 '<div class="route-cash">' + formatDollars(world.cashCents) + '</div>' +
-                '<div class="route-bags' + (world.truckBags > 0 ? ' has-bags' : '') + '">' + world.truckBags + ' ' + (world.truckBags === 1 ? 'bag' : 'bags') + '</div>' +
               '</div>' +
             '</header>' +
 
             noticeHtml +
 
-            '<section class="neighborhood-frame" aria-label="Neighborhood route map">' +
-              '<div class="neighborhood-banner">' +
-                '<span>' + (pastSunset ? 'After dark — wrap up route' : 'Tap a pending house to drive & scoop') + '</span>' +
-                '<span class="mono">' + (world.vehicleNode === 'OFFICE' ? 'At Office' : 'On Route') + '</span>' +
+            '<div class="office-body">' +
+              '<div class="dash-stat-strip">' +
+                stat('Fuel', Math.round(world.gasPct) + '%') +
+                stat('Waste Load', world.truckBags + (world.truckBags === 1 ? ' bag' : ' bags')) +
+                stat('Bag Supply', String(world.bagSupply)) +
               '</div>' +
-              '<div class="neighborhood-map">' +
-                mapRowsHtml +
-                '<div class="street-strip"><span class="street-name">Disposal Stops</span></div>' +
-                '<div class="disposal-grid">' + disposalHtml + '</div>' +
-              '</div>' +
-            '</section>' +
+              '<div class="poc-area-tabs">' + areaTabsHtml + '</div>' +
+              '<div class="neighborhood-poc-wrap" style="background:' + escapeHtml(g.comp.groundFill) + ';">' + stageHtml + '</div>' +
+              '<div class="dash-vehicle-line">' + vehicleLine + '</div>' +
+              '<div class="empty-note">' + hintText + '</div>' +
+            '</div>' +
 
             '<div class="route-actions">' +
               '<button type="button" class="' + endBtnClass + '" data-action="request-end-day">' + endBtnText + '</button>' +
             '</div>' +
           '</main>'
-        );
-      }
-
-      function renderHouseLotHtml(entry, pastSunset) {
-        if (!entry) {
-          return (
-            '<div class="empty-lot" aria-hidden="true">' +
-              '<svg width="26" height="26" viewBox="0 0 28 28" fill="none">' +
-                '<circle cx="14" cy="12" r="7" fill="#7aa65d" stroke="#4f7339" stroke-width="1.5"/>' +
-                '<rect x="12.5" y="18" width="3" height="6" rx="1" fill="#7a5638"/>' +
-              '</svg>' +
-            '</div>'
-          );
-        }
-
-        const c = entry.client;
-        const v = entry.visit;
-        const isDone = v.status === 'CLEANED' || v.status === 'SKIPPED';
-        const isInProgress = v.status === 'IN_PROGRESS';
-        const isVehicleHere = world.vehicleNode === c.id;
-        const disabled = isDone || (pastSunset && !isInProgress);
-        const dogLabel = c.dogs === 1 ? '1 dog' : c.dogs + ' dogs';
-        const dispShort = c.disposalPref === 'HAUL_AWAY' ? 'Haul' : 'Onsite';
-        const travelSecs = isInProgress ? 0 : estimateTravelSeconds(world.vehicleNode, c.id);
-
-        const badgeHtml = isDone
-          ? '<span class="house-badge done-badge" aria-label="Completed">&#10003;</span>'
-          : '<span class="house-badge" aria-label="' + dogLabel + '">' + svgPawIcon(10, '#5a3b0c') + '<span>' + c.dogs + '</span></span>';
-
-        const vehicleTag = isVehicleHere ? '<span class="vehicle-tag">Truck here</span>' : '';
-
-        let footerLine = formatDollars(c.rateCents) + (travelSecs > 0 ? ' · ' + formatDuration(travelSecs) : '');
-        if (isDone) {
-          footerLine = v.status === 'CLEANED'
-            ? 'Done · ' + formatDollars(v.summary ? (v.summary.payCents + (v.summary.tipCents || 0)) : c.rateCents)
-            : 'Skipped';
-        } else if (isInProgress) {
-          footerLine = 'Resume yard';
-        } else if (pastSunset) {
-          footerLine = 'Too dark';
-        }
-
-        const btnClasses = ['house-btn'];
-        if (isDone) btnClasses.push('is-done');
-        if (isVehicleHere) btnClasses.push('is-vehicle-here');
-
-        return (
-          '<button type="button" class="' + btnClasses.join(' ') + '" data-node-id="' + escapeHtml(c.id) + '"' +
-            (disabled ? ' disabled aria-disabled="true"' : ' data-action="enter-yard" data-id="' + escapeHtml(c.id) + '"') + '>' +
-            vehicleTag +
-            '<div class="house-svg-wrap">' +
-              svgHouseIcon(c.paletteIndex, isDone) +
-              badgeHtml +
-            '</div>' +
-            '<div class="house-client-name">' + escapeHtml(c.name) + '</div>' +
-            '<div class="house-meta">' + c.yardSize + ' &middot; ' + dispShort + (c.status === 'ON_CALL' ? ' &middot; On-call' : '') + '</div>' +
-            '<div class="house-pay">' + footerLine + '</div>' +
-          '</button>'
         );
       }
 
@@ -11263,7 +11485,7 @@
           stopYardDogTimer();
           uiState.renderedYardKey = null;
           uiState.cellCache = null;
-          html = renderRouteHtml() + (uiState.locationScreenId ? renderLocationOverlayHtml() : '');
+          html = renderDrivingDashboardHtml() + (uiState.locationScreenId ? renderLocationOverlayHtml() : '');
         } else if (world.ui === 'YARD') {
           uiState.renderedYardKey = world.day + ':' + world.activeVisitId;
           html = renderYardShellHtml();
@@ -11291,6 +11513,7 @@
         html += renderClientContractOverlayHtml();
         html += renderLeadDetailOverlayHtml();
         html += renderPocLocationInfoOverlayHtml();
+        html += renderDashboardExamineOverlayHtml();
 
         root.innerHTML = html;
         if (world.ui === 'YARD') {
@@ -11446,6 +11669,10 @@
           closePocLocationInfo();
           return;
         }
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-dashboard-examine') {
+          closeDashboardExamine();
+          return;
+        }
 
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
@@ -11555,6 +11782,8 @@
           openMap();
         } else if (action === 'close-map') {
           returnToOfficeRoom();
+        } else if (action === 'select-map-weekday') {
+          selectMapWeekday(parseInt(target.getAttribute('data-day'), 10));
         } else if (action === 'open-neighborhood-poc') {
           openNeighborhoodPoc();
         } else if (action === 'close-neighborhood-poc') {
@@ -11567,6 +11796,12 @@
           openPocLocationInfo(target.getAttribute('data-id'));
         } else if (action === 'close-poc-location-info') {
           closePocLocationInfo();
+        } else if (action === 'select-dashboard-area') {
+          selectDashboardArea(target.getAttribute('data-area-id'));
+        } else if (action === 'examine-dashboard-dest') {
+          examineDashboardDest(target.getAttribute('data-id'));
+        } else if (action === 'close-dashboard-examine') {
+          closeDashboardExamine();
         } else if (action === 'open-map-house') {
           const mapHouseId = target.getAttribute('data-id');
           const mapHouseClient = getClientById(mapHouseId);
@@ -11577,6 +11812,7 @@
         } else if (action === 'close-lead-detail') {
           closeLeadDetail();
         } else if (action === 'return-office') {
+          uiState.dashboardExamineId = null;
           returnToOfficeFromRoute();
         } else if (action === 'accept-lead') {
           const leadId = target.getAttribute('data-id');
@@ -11600,6 +11836,7 @@
         } else if (action === 'visit-disposal') {
           visitDisposal(target.getAttribute('data-id'));
         } else if (action === 'open-location') {
+          uiState.dashboardExamineId = null;
           openLocationScreen(target.getAttribute('data-id'));
         } else if (action === 'close-location') {
           closeLocationScreen();
@@ -11618,6 +11855,7 @@
         } else if (action === 'use-bathroom') {
           useLocationBathroom(target.getAttribute('data-id'));
         } else if (action === 'enter-yard') {
+          uiState.dashboardExamineId = null;
           enterYard(target.getAttribute('data-id'));
         } else if (action === 'deposit-trash') {
           depositInTrash();
@@ -11695,6 +11933,9 @@
         } else if (event.key === 'Escape' && uiState.pocLocationInfoId) {
           event.preventDefault();
           closePocLocationInfo();
+        } else if (event.key === 'Escape' && uiState.dashboardExamineId) {
+          event.preventDefault();
+          closeDashboardExamine();
         } else if ((event.key === 'm' || event.key === 'M') && tag !== 'input' && tag !== 'textarea') {
           ensureAudioContext();
           toggleSoundMuted();
