@@ -9283,6 +9283,11 @@
       // from world.clients, never stored on a client or an area.
       const WEEKDAY_COLORS = ['#d9734f', '#d9a63f', '#6a9e4e', '#4f86c6', '#9169c2'];
       const WEEKDAY_MIXED_COLOR = '#8a8578';
+      // A neighborhood with zero scheduled ACTIVE clients (leads only, or
+      // empty) - distinct from both the map's own base green and the
+      // mixed-tie gray above, so "nothing scheduled here yet" still reads
+      // as its own deliberate state rather than a missing/blank shape.
+      const WEEKDAY_NEUTRAL_COLOR = '#cdc6ae';
 
       function getWeekdayColor(day) {
         return (Number.isInteger(day) && day >= 1 && day <= WEEKDAY_COLORS.length) ? WEEKDAY_COLORS[day - 1] : null;
@@ -9654,15 +9659,17 @@
         // neighborhood's "which day do I mostly clean here" reads at a
         // glance, and a house whose own dot matches the wash blends in
         // while an out-of-the-way day's house visibly stands out against
-        // it. Mixed/neutral areas get no wash at all. A same-color stroke
-        // (rather than a wider path) nudges the visible footprint out a
-        // hair beyond the invisible hitbox underneath, without the two
-        // ever drifting out of alignment.
+        // it. Every area gets a wash - a tie uses WEEKDAY_MIXED_COLOR and
+        // zero scheduled clients uses WEEKDAY_NEUTRAL_COLOR, so "nothing
+        // scheduled here yet" is its own visibly distinct state rather
+        // than silently falling through to the map's own background color
+        // (indistinguishable from a missing/broken shape at a glance). A
+        // same-color stroke (rather than a wider path) nudges the visible
+        // footprint out a hair beyond the invisible hitbox underneath,
+        // without the two ever drifting out of alignment.
         const washPredominant = getAreaPredominantWeekday(areaId);
-        const washColor = washPredominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(washPredominant.day);
-        const groundWashHtml = washColor
-          ? '<path d="' + groundFootprintPath + '" fill="' + washColor + '" fill-opacity="0.85" stroke="' + washColor + '" stroke-opacity="0.85" stroke-width="16" pointer-events="none"/>'
-          : '';
+        const washColor = washPredominant.mixed ? WEEKDAY_MIXED_COLOR : (washPredominant.day ? getWeekdayColor(washPredominant.day) : WEEKDAY_NEUTRAL_COLOR);
+        const groundWashHtml = '<path d="' + groundFootprintPath + '" fill="' + washColor + '" fill-opacity="0.85" stroke="' + washColor + '" stroke-opacity="0.85" stroke-width="16" pointer-events="none"/>';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
         const backboneD = 'M ' + backboneStage.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L ');
