@@ -3292,7 +3292,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-maple',
-              localPos: { x: -25, y: -20 },
+              localPos: { x: -26, y: -8 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3305,7 +3305,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-cedar',
-              localPos: { x: -25, y: -20 },
+              localPos: { x: 30, y: 14 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3318,7 +3318,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-oakridge',
-              localPos: { x: -25, y: -20 },
+              localPos: { x: -28, y: 12 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3331,7 +3331,7 @@
               timeSeconds: 8 * 60,
               maxBags: 0,
               areaId: 'area-cedar',
-              localPos: { x: 25, y: -20 },
+              localPos: { x: -8, y: -20 },
               kind: 'STORE',
               note: ''
             },
@@ -3344,7 +3344,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-oakridge',
-              localPos: { x: 25, y: -20 },
+              localPos: { x: 30, y: 22 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             },
@@ -3357,7 +3357,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-maple',
-              localPos: { x: 25, y: -20 },
+              localPos: { x: 24, y: -20 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before anyone noticed.'
             },
@@ -3370,7 +3370,7 @@
               timeSeconds: 8 * 60,
               maxBags: null,
               areaId: 'area-birch',
-              localPos: { x: -25, y: -20 },
+              localPos: { x: -18, y: 14 },
               kind: 'GAS',
               note: 'Tossed the bags in the dumpster out back and topped off the tank.'
             },
@@ -3383,7 +3383,7 @@
               timeSeconds: 6 * 60,
               maxBags: 4,
               areaId: 'area-birch',
-              localPos: { x: 25, y: -20 },
+              localPos: { x: -32, y: -6 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             }
@@ -5139,7 +5139,7 @@
             serviceDay: 1,
             mapPos: { x: 0, y: 0 },
             areaId: 'area-maple',
-            localPos: { x: -15, y: 15 },
+            localPos: { x: -32, y: 6 },
             paletteIndex: 0
           },
           {
@@ -5159,7 +5159,7 @@
             serviceDay: 2,
             mapPos: { x: 1, y: 0 },
             areaId: 'area-maple',
-            localPos: { x: 15, y: 15 },
+            localPos: { x: 16, y: 10 },
             paletteIndex: 1
           },
           {
@@ -5179,7 +5179,7 @@
             serviceDay: 3,
             mapPos: { x: 0, y: 1 },
             areaId: 'area-cedar',
-            localPos: { x: -15, y: 15 },
+            localPos: { x: 6, y: -10 },
             paletteIndex: 3
           },
           {
@@ -5199,7 +5199,7 @@
             serviceDay: 4,
             mapPos: { x: 1, y: 1 },
             areaId: 'area-cedar',
-            localPos: { x: 15, y: 15 },
+            localPos: { x: 22, y: 6 },
             paletteIndex: 2
           },
           {
@@ -5219,7 +5219,7 @@
             serviceDay: null,
             mapPos: { x: 0, y: 2 },
             areaId: 'area-oakridge',
-            localPos: { x: -15, y: 15 },
+            localPos: { x: -36, y: -18 },
             paletteIndex: 5
           },
           {
@@ -5239,7 +5239,7 @@
             serviceDay: null,
             mapPos: { x: 1, y: 2 },
             areaId: 'area-oakridge',
-            localPos: { x: 15, y: 15 },
+            localPos: { x: 34, y: -4 },
             paletteIndex: 4
           },
           {
@@ -5259,7 +5259,7 @@
             serviceDay: 5,
             mapPos: { x: 0, y: 3 },
             areaId: 'area-birch',
-            localPos: { x: -15, y: 15 },
+            localPos: { x: 20, y: 10 },
             paletteIndex: 0
           },
           {
@@ -5279,7 +5279,7 @@
             serviceDay: null,
             mapPos: { x: 1, y: 3 },
             areaId: 'area-birch',
-            localPos: { x: 15, y: 15 },
+            localPos: { x: -30, y: 10 },
             paletteIndex: 1
           }
         ];
@@ -7941,6 +7941,65 @@
         );
       }
 
+      // Full overworld POI buildings, from icon_visual_asset_library.md's
+      // drafted svgLandmarkIcon - used by the Neighborhood POC in place of
+      // the generic svgDisposalBinIcon above (that one stays in place for
+      // the Route/Map screens, which weren't part of this composition pass).
+      function svgLandmarkIcon(kind) {
+        if (kind === 'GAS') {
+          return (
+            '<svg width="72" height="56" viewBox="0 0 72 56" fill="none" aria-hidden="true">' +
+              '<rect x="8" y="44" width="56" height="8" rx="3" fill="rgba(42,54,38,0.16)"/>' +
+              '<rect x="16" y="24" width="24" height="22" rx="1.5" fill="#e6decb" stroke="#2c352c" stroke-width="1.8"/>' +
+              '<rect x="20" y="29" width="10" height="8" rx="1" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.5"/>' +
+              '<rect x="33" y="32" width="5" height="14" fill="#7c5030" stroke="#2c352c" stroke-width="1.4"/>' +
+              '<rect x="13" y="18" width="4" height="28" fill="#d9d3c3" stroke="#2c352c" stroke-width="1.8"/>' +
+              '<rect x="55" y="18" width="4" height="28" fill="#d9d3c3" stroke="#2c352c" stroke-width="1.8"/>' +
+              '<rect x="6" y="10" width="60" height="10" rx="2" fill="#587285" stroke="#2c352c" stroke-width="2"/>' +
+              '<rect x="7.5" y="15.5" width="57" height="3" fill="#e6b85c"/>' +
+              '<rect x="44" y="32" width="8" height="14" rx="1.5" fill="#b5523b" stroke="#2c352c" stroke-width="1.8"/>' +
+              '<rect x="45.8" y="34.5" width="4.4" height="3.5" rx="0.6" fill="#f7f3e8"/>' +
+              '<path d="M52 36c2.5 0 3 4 1 6" stroke="#2c352c" stroke-width="1.5" stroke-linecap="round"/>' +
+            '</svg>'
+          );
+        }
+        if (kind === 'PARK') {
+          return (
+            '<svg width="72" height="56" viewBox="0 0 72 56" fill="none" aria-hidden="true">' +
+              '<rect x="7" y="44" width="58" height="8" rx="3" fill="rgba(42,54,38,0.16)"/>' +
+              '<rect x="10" y="42" width="52" height="6" rx="1.5" fill="#c7cecc" stroke="#363c3a" stroke-width="1.8"/>' +
+              '<rect x="18" y="24" width="4" height="19" fill="#6b4b2e" stroke="#3b2615" stroke-width="1.5"/>' +
+              '<rect x="50" y="24" width="4" height="19" fill="#6b4b2e" stroke="#3b2615" stroke-width="1.5"/>' +
+              '<rect x="26" y="35.5" width="20" height="3.5" rx="1" fill="#cfa97b" stroke="#3b2615" stroke-width="1.4"/>' +
+              '<path d="M29 39l-2 3.5M43 39l2 3.5" stroke="#3b2615" stroke-width="1.6" stroke-linecap="round"/>' +
+              '<rect x="24" y="39.8" width="24" height="2" rx="0.8" fill="#b88450" stroke="#3b2615" stroke-width="1.1"/>' +
+              '<rect x="13" y="24" width="4.5" height="20" fill="#7c5030" stroke="#3b2615" stroke-width="1.8"/>' +
+              '<rect x="54.5" y="24" width="4.5" height="20" fill="#7c5030" stroke="#3b2615" stroke-width="1.8"/>' +
+              '<polygon points="6,26 36,8 66,26" fill="#4a7a51" stroke="#2c352c" stroke-width="2" stroke-linejoin="round"/>' +
+              '<line x1="10" y1="25" x2="62" y2="25" stroke="#3b2615" stroke-width="2.2" stroke-linecap="round"/>' +
+            '</svg>'
+          );
+        }
+        // STORE
+        return (
+          '<svg width="72" height="56" viewBox="0 0 72 56" fill="none" aria-hidden="true">' +
+            '<rect x="10" y="45" width="52" height="7" rx="3" fill="rgba(42,54,38,0.16)"/>' +
+            '<rect x="12" y="18" width="48" height="29" rx="2" fill="#f2e3c6" stroke="#2c352c" stroke-width="2"/>' +
+            '<rect x="9" y="14" width="54" height="5" rx="1.5" fill="#8c6239" stroke="#3b2615" stroke-width="2"/>' +
+            '<rect x="24" y="6" width="24" height="8" rx="1.5" fill="#f7f3e8" stroke="#2c352c" stroke-width="1.8"/>' +
+            '<path d="M29 10h14" stroke="#2f6a44" stroke-width="2" stroke-linecap="round"/>' +
+            '<rect x="17" y="30" width="22" height="12" rx="1.2" fill="#cfe6f5" stroke="#2c352c" stroke-width="1.6"/>' +
+            '<path d="M20 34l3-2M20 38l6-4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>' +
+            '<rect x="44" y="31" width="11" height="16" rx="1.2" fill="#7c5030" stroke="#2c352c" stroke-width="1.6"/>' +
+            '<circle cx="52.5" cy="39" r="1.1" fill="#f7e3a1"/>' +
+            '<polygon points="10,28 14,22 58,22 62,28" fill="#b5523b" stroke="#2c352c" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<rect x="21" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+            '<rect x="33" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+            '<rect x="45" y="22.8" width="6" height="4.6" fill="#f7f3e8"/>' +
+          '</svg>'
+        );
+      }
+
       function svgRetroComputerIcon() {
         return (
           '<svg width="48" height="48" viewBox="0 0 52 52" fill="none" aria-hidden="true">' +
@@ -8983,24 +9042,6 @@
          a spur: a straight line to the nearest point on the backbone,
          computed fresh from that house's real localPos every render. */
 
-      function orderStopsNearestNeighbor(startLocal, stops) {
-        const remaining = stops.slice();
-        const order = [];
-        let current = startLocal;
-        while (remaining.length) {
-          let bestIdx = 0;
-          let bestDist = Infinity;
-          remaining.forEach(function (s, i) {
-            const dist = Math.hypot(s.local.x - current.x, s.local.y - current.y);
-            if (dist < bestDist) { bestDist = dist; bestIdx = i; }
-          });
-          const next = remaining.splice(bestIdx, 1)[0];
-          order.push(next);
-          current = next.local;
-        }
-        return order;
-      }
-
       function projectPointToSegment(p, a, b) {
         const abx = b.x - a.x;
         const aby = b.y - a.y;
@@ -9011,13 +9052,22 @@
         return { proj: proj, t: t, dist: Math.hypot(p.x - proj.x, p.y - proj.y) };
       }
 
-      function buildAreaBackbone(areaId, entryLocal) {
-        const pois = CONFIG.disposal.locations.filter(function (d) { return d.areaId === areaId; });
-        const stops = [{ local: entryLocal, kind: 'ENTRY', ref: null }].concat(
-          orderStopsNearestNeighbor(entryLocal, pois.map(function (d) {
-            return { local: d.localPos, kind: 'POI', ref: d };
-          }))
-        );
+      // The backbone's stop order is authored explicitly per area (see
+      // NEIGHBORHOOD_POC_COMPOSITION below), not inferred from nearest-
+      // neighbor or service-day order - per the planner's guardrail, since
+      // an inferred order can't guarantee the deliberately-shaped road a
+      // composition pass is meant to produce.
+      function buildAreaBackbone(areaId) {
+        const comp = NEIGHBORHOOD_POC_COMPOSITION[areaId];
+        const poiById = {};
+        CONFIG.disposal.locations.filter(function (d) { return d.areaId === areaId; })
+          .forEach(function (d) { poiById[d.id] = d; });
+        const stops = comp.order.map(function (ref) {
+          if (ref === 'ENTRY') return { local: comp.entry, kind: 'ENTRY', ref: null };
+          if (poiById[ref]) return { local: poiById[ref].localPos, kind: 'POI', ref: poiById[ref] };
+          if (comp.waypoints[ref]) return { local: comp.waypoints[ref], kind: 'WAYPOINT', ref: null };
+          throw new Error('Unknown neighborhood POC backbone stop: ' + ref);
+        });
         const cumDist = [0];
         for (let i = 1; i < stops.length; i++) {
           cumDist.push(cumDist[i - 1] + Math.hypot(
@@ -9047,16 +9097,65 @@
         return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')">' + svgMarkup + '</g>';
       }
 
-      // Hand-picked office-exit point per area, clear of that area's POIs
-      // and houses - same spirit as CONFIG.areas' own x/y. All three areas
-      // share the same local layout (POIs at +-25,-20; houses at +-15,15),
-      // so one entry point works for all of them today; listed per-area
-      // so any one of them can be tuned independently later.
-      const NEIGHBORHOOD_POC_ENTRY = {
-        'area-maple': { x: 40, y: 0 },
-        'area-cedar': { x: 40, y: 0 },
-        'area-oakridge': { x: 40, y: 0 },
-        'area-birch': { x: 40, y: 0 }
+      // Hand-authored visual composition per area - entry point, backbone
+      // waypoints (positions with no gameplay meaning, just shaping the
+      // road), explicit stop order, decorative scenery and styling. This is
+      // new composition metadata layered on top of the real spatial truth
+      // (CONFIG.disposal.locations[].localPos / client.localPos) - it never
+      // duplicates those positions, only references POI ids by string.
+      // Entry side is chosen to face the office given each area's real
+      // direction from it (see CONFIG.areas.list): Maple Lane sits north of
+      // the office, so its road enters from the south edge of its own local
+      // space; Cedar Court is east, entering from the west edge; Oakridge
+      // Ave is south, entering from the north edge; Birch Bend is west,
+      // entering from the east edge.
+      const NEIGHBORHOOD_POC_COMPOSITION = {
+        'area-maple': {
+          entry: { x: 0, y: 28 },
+          waypoints: { wp1: { x: -14, y: 10 }, wp2: { x: 6, y: -4 } },
+          order: ['ENTRY', 'wp1', 'disp-gas', 'wp2', 'disp-park-maple'],
+          groundFill: '#b9d29c',
+          scenery: [
+            { kind: 'TREE', species: 'MAPLE', x: 32, y: -24 },
+            { kind: 'TREE', species: 'MAPLE', x: -8, y: 22 },
+            { kind: 'ROCK', x: 30, y: 22 },
+            { kind: 'DIRT', x: -34, y: -22 }
+          ]
+        },
+        'area-cedar': {
+          entry: { x: -36, y: 2 },
+          waypoints: { wp1: { x: -8, y: 2 }, wp2: { x: 18, y: -4 } },
+          order: ['ENTRY', 'wp1', 'disp-store', 'wp2', 'disp-gas-cedar'],
+          groundFill: '#b7cfa4',
+          scenery: [
+            { kind: 'TREE', species: 'CEDAR', x: -32, y: -24 },
+            { kind: 'TREE', species: 'CEDAR', x: -32, y: 22 },
+            { kind: 'TREE', species: 'CEDAR', x: 34, y: -20 },
+            { kind: 'ROCK', x: 6, y: 24 }
+          ]
+        },
+        'area-oakridge': {
+          entry: { x: 0, y: -28 },
+          waypoints: { wp1: { x: -16, y: -6 }, wp2: { x: 12, y: 8 } },
+          order: ['ENTRY', 'wp1', 'disp-gas-oakridge', 'wp2', 'disp-park'],
+          groundFill: '#c3d7a5',
+          scenery: [
+            { kind: 'TREE', species: 'OAK', x: 20, y: -22 },
+            { kind: 'TREE', species: 'OAK', x: -36, y: 24 },
+            { kind: 'ROCK', x: 16, y: -14 }
+          ]
+        },
+        'area-birch': {
+          entry: { x: 36, y: -14 },
+          waypoints: { wp1: { x: 6, y: -2 }, wp2: { x: -12, y: -16 } },
+          order: ['ENTRY', 'wp1', 'disp-gas-birch', 'wp2', 'disp-park-birch'],
+          groundFill: '#b0cca2',
+          scenery: [
+            { kind: 'TREE', species: 'OAK', x: 30, y: 24 },
+            { kind: 'TREE', species: 'CEDAR', x: -4, y: 26 },
+            { kind: 'DIRT', x: 14, y: -24 }
+          ]
+        }
       };
 
       function renderNeighborhoodPocHtml() {
@@ -9068,23 +9167,25 @@
         const SCALE_Y = 3.4375;
         const CX = STAGE_W / 2;
         const CY = STAGE_H / 2;
-        const entryLocal = NEIGHBORHOOD_POC_ENTRY[areaId] || { x: 40, y: 0 };
+        const comp = NEIGHBORHOOD_POC_COMPOSITION[areaId];
+        const entryLocal = comp.entry;
 
         function toStage(p) {
           return { x: CX + p.x * SCALE_X, y: CY + p.y * SCALE_Y };
         }
 
-        const backbone = buildAreaBackbone(areaId, entryLocal);
+        const backbone = buildAreaBackbone(areaId);
         const houses = world.clients.filter(function (c) {
           return c.areaId === areaId && (c.status === 'ACTIVE' || c.status === 'LEAD');
         });
 
         // Ground: a decorative organic backdrop (style reference only - not
-        // tied to any real geometry), same recipe as the Maple Lane sample.
+        // tied to any real geometry), same recipe as the Maple Lane sample,
+        // tinted per area via the composition's groundFill.
         const groundHtml =
           '<path d="M 42,64 C 120,30 310,26 392,62 C 434,114 430,230 388,272 C 312,298 110,296 48,264 C 14,210 12,116 42,64 Z" fill="rgba(42,54,38,0.14)"/>' +
-          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="#b3cf99" stroke="#2c352c" stroke-width="2.5"/>' +
-          '<path d="M 68,78 C 138,52 296,50 368,78 C 398,118 396,204 364,238 C 296,262 128,260 72,234 C 46,192 44,118 68,78 Z" fill="#c0d9a7" opacity="0.55"/>';
+          '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="' + comp.groundFill + '" stroke="#2c352c" stroke-width="2.5"/>' +
+          '<path d="M 68,78 C 138,52 296,50 368,78 C 398,118 396,204 364,238 C 296,262 128,260 72,234 C 46,192 44,118 68,78 Z" fill="#c0d9a7" opacity="0.4"/>';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
         const backboneD = 'M ' + backboneStage.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L ');
@@ -9116,31 +9217,33 @@
         backbone.stops.forEach(function (s) {
           if (s.kind !== 'POI') return;
           const p = toStage(s.local);
-          props.push({ y: p.y - 30, html: placeIconAt(svgDisposalBinIcon(s.ref.kind), 36, 36, p.x, p.y - 30) });
+          props.push({ y: p.y - 30, html: placeIconAt(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30) });
         });
         houses.forEach(function (c) {
           const p = toStage(c.localPos);
           props.push({ y: p.y, html: placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y) });
         });
-        // Decorative scenery only - placed in open space away from every
-        // real node/spur, no mechanical meaning.
-        [{ x: -35, y: -28 }, { x: -35, y: 28 }].forEach(function (localPt) {
-          const p = toStage(localPt);
-          props.push({ y: p.y, html: placeIconAt(svgMapTreeIcon('MAPLE'), 48, 56, p.x, p.y) });
+        // Decorative scenery only - hand-placed per area in
+        // NEIGHBORHOOD_POC_COMPOSITION, no mechanical meaning.
+        comp.scenery.forEach(function (item) {
+          const p = toStage(item);
+          if (item.kind === 'TREE') {
+            props.push({ y: p.y, html: placeIconAt(svgMapTreeIcon(item.species), 48, 56, p.x, p.y) });
+          } else if (item.kind === 'ROCK') {
+            props.push({ y: p.y, html: placeIconAt(svgRockClusterIcon(), 64, 40, p.x, p.y) });
+          } else if (item.kind === 'DIRT') {
+            props.push({ y: p.y - 40, html: placeIconAt(svgDirtPatchIcon(), 64, 36, p.x, p.y - 40) });
+          }
         });
-        (function () {
-          const p = toStage({ x: 35, y: 25 });
-          props.push({ y: p.y, html: placeIconAt(svgRockClusterIcon(), 64, 40, p.x, p.y) });
-        })();
-        (function () {
-          const p = toStage({ x: -30, y: -12 });
-          props.push({ y: p.y - 40, html: placeIconAt(svgDirtPatchIcon(), 64, 36, p.x, p.y - 40) });
-        })();
         props.sort(function (a, b) { return a.y - b.y; });
         const propsHtml = props.map(function (p) { return p.html; }).join('');
 
         const entryStage = toStage(entryLocal);
-        const signpostHtml = placeIconAt(svgSignpostIcon('To Office'), 64, 44, entryStage.x, entryStage.y - 46);
+        // Push the signpost away from the entry node on whichever side has
+        // room - usually up, but down when the entry sits near the top of
+        // the stage (under the area banner), so the two never overlap.
+        const signpostOffsetY = entryLocal.y < -14 ? 34 : -26;
+        const signpostHtml = placeIconAt(svgSignpostIcon('To Office'), 64, 44, entryStage.x, entryStage.y + signpostOffsetY);
         const bannerHtml = placeIconAt(svgAreaBannerIcon(area ? area.name : 'Maple Lane'), 180, 40, CX, 22);
 
         const svgHtml =
