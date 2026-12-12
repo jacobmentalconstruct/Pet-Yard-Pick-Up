@@ -703,6 +703,23 @@
       border-color: #2f4d38;
     }
 
+    .map-weekday-dot {
+      display: block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1px solid rgba(0,0,0,0.25);
+    }
+
+    /* Reused inline (not in the weekday strip's own flex column) wherever
+       a workload indicator borrows the same weekday-color dot. */
+    .map-area-summary-name .map-weekday-dot,
+    .dash-area-tab-weekday-dot {
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 5px;
+    }
+
     .map-weekday-name {
       font-size: 10.5px;
       font-weight: 600;
@@ -9259,6 +9276,37 @@
         return 'First client in the neighborhood';
       }
 
+      // Shared weekday color palette - a purely visual label, reused
+      // everywhere a weekday needs a quick color cue (the weekly selector
+      // chips, a neighborhood's predominant-weekday marker, individual
+      // house markers). No persisted state: every use derives it fresh
+      // from world.clients, never stored on a client or an area.
+      const WEEKDAY_COLORS = ['#d9734f', '#d9a63f', '#6a9e4e', '#4f86c6', '#9169c2'];
+      const WEEKDAY_MIXED_COLOR = '#8a8578';
+
+      function getWeekdayColor(day) {
+        return (Number.isInteger(day) && day >= 1 && day <= WEEKDAY_COLORS.length) ? WEEKDAY_COLORS[day - 1] : null;
+      }
+
+      // A neighborhood's predominant service weekday - purely derived by
+      // counting its ACTIVE contracted clients per assigned serviceDay, no
+      // new persisted state, no scheduling constraint. A tie between two+
+      // days reads as mixed; no scheduled clients at all reads as neutral
+      // (both return day: null, distinguished by the mixed flag).
+      function getAreaPredominantWeekday(areaId) {
+        const counts = [0, 0, 0, 0, 0];
+        getActiveClients().forEach(function (c) {
+          if (c.areaId === areaId && Number.isInteger(c.serviceDay) && c.serviceDay >= 1 && c.serviceDay <= 5) counts[c.serviceDay - 1]++;
+        });
+        const max = Math.max.apply(null, counts);
+        if (max === 0) return { day: null, mixed: false };
+        const topDays = [];
+        for (let i = 0; i < counts.length; i++) {
+          if (counts[i] === max) topDays.push(i + 1);
+        }
+        return topDays.length > 1 ? { day: null, mixed: true } : { day: topDays[0], mixed: false };
+      }
+
       /* --- INBOX (incoming leads) --- */
       // Weekly planning now lives on the Map screen itself (reusing the
       // combined overworld + the existing client/lead popups), per the
@@ -9285,6 +9333,7 @@
               const isActive = filter === day;
               return (
                 '<button type="button" class="map-weekday-chip' + (isActive ? ' map-weekday-chip-active' : '') + '" data-action="select-map-weekday" data-day="' + day + '">' +
+                  '<span class="map-weekday-dot" style="background:' + getWeekdayColor(day) + ';" aria-hidden="true"></span>' +
                   '<span class="map-weekday-name">' + name + '</span>' +
                   '<span class="map-weekday-count">' + counts[i] + '</span>' +
                 '</button>'
@@ -9300,9 +9349,12 @@
             NEIGHBORHOOD_POC_AREA_TABS.map(function (a) {
               const activeCount = world.clients.filter(function (c) { return c.areaId === a.id && c.status === 'ACTIVE'; }).length;
               const leadCount = world.clients.filter(function (c) { return c.areaId === a.id && c.status === 'LEAD'; }).length;
+              const predominant = getAreaPredominantWeekday(a.id);
+              const dotColor = predominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(predominant.day);
+              const dotHtml = dotColor ? '<span class="map-weekday-dot" style="background:' + dotColor + ';" aria-hidden="true"></span>' : '';
               return (
                 '<div class="map-area-summary-row">' +
-                  '<span class="map-area-summary-name">' + escapeHtml(a.name) + '</span>' +
+                  '<span class="map-area-summary-name">' + dotHtml + escapeHtml(a.name) + '</span>' +
                   '<span class="map-area-summary-counts">' + activeCount + ' active' + (leadCount > 0 ? ' · ' + leadCount + ' lead' + (leadCount === 1 ? '' : 's') : '') + '</span>' +
                 '</div>'
               );
@@ -9650,9 +9702,17 @@
           const visit = world.routeDay === world.day ? world.visitsByClientId[c.id] : null;
           const isDoneToday = !!(visit && (visit.status === 'CLEANED' || visit.status === 'SKIPPED'));
           const doneTag = isDoneToday ? ' — done today' : '';
-          const houseHtmlInner = interactiveHouses
+          const houseIconHtml = interactiveHouses
             ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, isDoneToday), 60, 48, p.x, p.y, houseAction, c.id, c.name + dogNameList + doneTag)
             : placeIconAt(svgHouseIcon(c.paletteIndex, isDoneToday), 60, 48, p.x, p.y);
+          // A small dot in this client's own assigned-weekday color -
+          // purely derived/display, no new persisted state. LEAD/ON_CALL
+          // clients have no serviceDay yet, so they get no dot (neutral).
+          const weekdayColor = getWeekdayColor(c.serviceDay);
+          const weekdayMarkerHtml = weekdayColor
+            ? '<circle cx="' + (p.x + 20).toFixed(1) + '" cy="' + (p.y - 16).toFixed(1) + '" r="5" fill="' + weekdayColor + '" stroke="#2c352c" stroke-width="1" pointer-events="none"/>'
+            : '';
+          const houseHtmlInner = houseIconHtml + weekdayMarkerHtml;
           // A weekday filter dims every house not in the highlighted set,
           // isolating that day's houses without hiding the rest of the
           // neighborhood's context.
@@ -9687,7 +9747,7 @@
 
         return {
           stageW: STAGE_W, stageH: STAGE_H, cx: CX, cy: CY,
-          comp: comp, areaName: areaName,
+          comp: comp, areaName: areaName, areaId: areaId,
           entryStage: toStage(comp.entry), waypointStages: waypointStages,
           groundHitboxHtml: groundHitboxHtml, roadHtml: roadHtml, spursHtml: spursHtml,
           nodeDotsHtml: nodeDotsHtml, propsHtml: propsHtml,
@@ -9702,7 +9762,9 @@
         const signpostOffsetY = g.comp.entry.y < -14 ? 34 : -26;
         const signpostHtml = g.comp.signpostLabel === null ? '' :
           placeIconAt(svgSignpostIcon(g.comp.signpostLabel || 'To Office'), 64, 44, g.entryStage.x, g.entryStage.y + signpostOffsetY);
-        const bannerHtml = placeIconAt(svgAreaBannerIcon(g.areaName), 180, 40, g.cx, 22);
+        const predominant = getAreaPredominantWeekday(g.areaId);
+        const bannerAccent = predominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(predominant.day);
+        const bannerHtml = placeIconAt(svgAreaBannerIcon(g.areaName, 1, bannerAccent), 180, 40, g.cx, 22);
         return (
           '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + g.stageW + ' ' + g.stageH + '" fill="none" aria-label="' + escapeHtml(g.areaName) + ' neighborhood">' +
             '<g id="poc-road">' + g.roadHtml + '</g>' +
@@ -9857,7 +9919,9 @@
           const g = groupsById[id];
           const s = slots[id];
           const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + bannerH / 2 + 6;
-          const bannerSvg = svgAreaBannerIcon(g.areaName, BANNER_SCALE);
+          const predominant = getAreaPredominantWeekday(id);
+          const bannerAccent = predominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(predominant.day);
+          const bannerSvg = svgAreaBannerIcon(g.areaName, BANNER_SCALE, bannerAccent);
           if (!interactiveAreas) return placeIconAt(bannerSvg, bannerW, bannerH, s.x, bannerCy);
           // Matches poc-select-area's own data-area-id convention (not
           // placeIconAtInteractive's data-id, used by open-map-house) so
@@ -10388,10 +10452,13 @@
           const isActive = a.id === viewedAreaId;
           const isVehicleArea = a.id === vehicleAreaId;
           const count = getAreaRemainingJobCount(a.id);
+          const predominant = getAreaPredominantWeekday(a.id);
+          const dotColor = predominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(predominant.day);
+          const dotHtml = dotColor ? '<span class="map-weekday-dot dash-area-tab-weekday-dot" style="background:' + dotColor + ';" aria-hidden="true"></span>' : '';
           return (
             '<button type="button" class="btn btn-secondary poc-area-tab' + (isActive ? ' poc-area-tab-active' : '') + (isVehicleArea ? ' dash-area-tab-here' : '') + '"' +
               ' data-action="select-dashboard-area" data-area-id="' + escapeHtml(a.id) + '"' + (isActive ? ' disabled' : '') + '>' +
-              escapeHtml(a.name) +
+              dotHtml + escapeHtml(a.name) +
               (count > 0 ? '<span class="dash-area-count">' + count + '</span>' : '') +
             '</button>'
           );
@@ -10612,9 +10679,18 @@
         );
       }
 
-      function svgAreaBannerIcon(text, scale) {
+      // accentColor is optional: a small wax-seal dot on the banner's left
+      // tail reflecting that neighborhood's predominant service weekday
+      // (getAreaPredominantWeekday) - WEEKDAY_MIXED_COLOR for a tie, or
+      // omitted entirely for a neutral neighborhood with no scheduled
+      // clients. Purely derived/display; the banner itself has no idea
+      // what the color means.
+      function svgAreaBannerIcon(text, scale, accentColor) {
         const label = (text || '').toUpperCase();
         const s = scale || 1;
+        const accentHtml = accentColor
+          ? '<circle cx="16" cy="20" r="5.5" fill="' + accentColor + '" stroke="#3a2817" stroke-width="1.5"/>'
+          : '';
         return (
           '<svg width="' + (180 * s) + '" height="' + (40 * s) + '" viewBox="0 0 180 40" fill="none" aria-hidden="true">' +
             '<ellipse cx="90" cy="35" rx="68" ry="3.5" fill="rgba(42,54,38,0.14)"/>' +
@@ -10625,6 +10701,7 @@
             '<rect x="22" y="5" width="136" height="24" rx="3" fill="#e8dfc4" stroke="#3a2817" stroke-width="2"/>' +
             '<rect x="26" y="8.5" width="128" height="17" rx="1.5" fill="none" stroke="#c7b88f" stroke-width="1.2"/>' +
             '<text x="90" y="21" font-size="11.5" font-weight="800" letter-spacing="0.06em" fill="#2c352c" text-anchor="middle" font-family="\'Avenir Next\',\'Trebuchet MS\',\'Segoe UI\',sans-serif">' + escapeHtml(label) + '</text>' +
+            accentHtml +
           '</svg>'
         );
       }
