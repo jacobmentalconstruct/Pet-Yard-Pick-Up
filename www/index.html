@@ -737,10 +737,6 @@
       color: var(--ink-muted);
     }
 
-    .neighborhood-poc-btn {
-      margin-top: 8px;
-    }
-
     .neighborhood-poc-wrap {
       position: relative;
       width: 100%;
@@ -5640,6 +5636,18 @@
         render();
       }
 
+      // Tapping a neighborhood (its ground/road/scenery, or its nameplate)
+      // directly on the Map screen's overworld - same guard/entry as
+      // openNeighborhoodPoc, just pre-selecting the tapped area instead of
+      // defaulting to Maple Lane or whatever was last viewed.
+      function openNeighborhoodPocArea(areaId) {
+        if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
+        uiState.pocAreaId = areaId;
+        world.ui = 'NEIGHBORHOOD_POC';
+        saveCheckpoint();
+        render();
+      }
+
       function closeNeighborhoodPoc() {
         world.ui = 'MAP';
         render();
@@ -9004,7 +9012,7 @@
         // with houses made clickable so this is the production map, not
         // just the Neighborhood POC's inspection copy of it. See
         // GAME_RULES.md section 10.
-        const svgHtml = renderOverworldSvg({ interactiveHouses: true });
+        const svgHtml = renderOverworldSvg({ interactiveHouses: true, interactiveAreas: true });
 
         return (
           '<main class="office-window view-transition">' +
@@ -9025,8 +9033,7 @@
               renderWeekdayStripHtml() +
               '<div class="neighborhood-poc-wrap is-overworld">' + svgHtml + '</div>' +
               renderMapAreaSummaryHtml() +
-              '<div class="empty-note">Tap a house for its details. Each neighborhood\'s road meets the Office District at its own entrance.</div>' +
-              '<button type="button" class="btn btn-secondary btn-block neighborhood-poc-btn" data-action="open-neighborhood-poc">Preview: neighborhood landscapes (experimental)</button>' +
+              '<div class="empty-note">Tap a house for its details, or tap a neighborhood\'s name or ground to view it up close.</div>' +
             '</div>' +
 
             '<footer class="office-footer">' +
@@ -9372,6 +9379,7 @@
       // separately drawn miniature.
       function renderOverworldSvg(opts) {
         const interactiveHouses = !!(opts && opts.interactiveHouses);
+        const interactiveAreas = !!(opts && opts.interactiveAreas);
         const OW_SIZE = 700;
         const CENTER = { x: OW_SIZE / 2, y: OW_SIZE / 2 };
         const RADIUS = 235;
@@ -9456,13 +9464,31 @@
           );
         }).join('');
 
+        // When interactiveAreas is on (the production Map screen, not the
+        // POC's own read-only Overworld tab), each area's ground/road/
+        // scenery group and its nameplate both open that neighborhood in
+        // the Neighborhood POC screen - this is the "walk up to a
+        // neighborhood" primitive the Driving Dashboard (Step B) will also
+        // need for cross-area navigation, so it's shared now rather than
+        // reinvented there. A house inside the group keeps its own more
+        // specific data-action ("open-map-house"); the delegated click
+        // handler uses closest('[data-action]'), which always matches the
+        // nearest ancestor first, so a house tap still opens that house and
+        // never falls through to the area-level action. This also leaves
+        // room for a future hover-only tooltip on an individual icon
+        // (mouseover, not click) without any conflict - the two listen for
+        // different events.
         const areasHtml = areaIds.map(function (id) {
           const g = groupsById[id];
           const s = slots[id];
           const tx = (s.x - g.stageW * AREA_SCALE / 2).toFixed(1);
           const ty = (s.y - g.stageH * AREA_SCALE / 2).toFixed(1);
+          const areaName = NEIGHBORHOOD_POC_AREA_TABS.filter(function (a) { return a.id === id; })[0].name;
+          const openAttrs = interactiveAreas
+            ? ' data-action="open-neighborhood-poc-area" data-area-id="' + escapeHtml(id) + '" style="cursor:pointer;" aria-label="View ' + escapeHtml(areaName) + ' up close"'
+            : '';
           return (
-            '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')">' +
+            '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')"' + openAttrs + '>' +
               g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
             '</g>'
           );
@@ -9478,7 +9504,16 @@
           const g = groupsById[id];
           const s = slots[id];
           const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + bannerH / 2 + 6;
-          return placeIconAt(svgAreaBannerIcon(g.areaName, BANNER_SCALE), bannerW, bannerH, s.x, bannerCy);
+          const bannerSvg = svgAreaBannerIcon(g.areaName, BANNER_SCALE);
+          if (!interactiveAreas) return placeIconAt(bannerSvg, bannerW, bannerH, s.x, bannerCy);
+          // Matches poc-select-area's own data-area-id convention (not
+          // placeIconAtInteractive's data-id, used by open-map-house) so
+          // one dispatch handler reads the same attribute off either the
+          // nameplate or the area group below.
+          return '<g transform="translate(' + (s.x - bannerW / 2).toFixed(1) + ',' + (bannerCy - bannerH / 2).toFixed(1) + ')"' +
+            ' data-action="open-neighborhood-poc-area" data-area-id="' + escapeHtml(id) + '" style="cursor:pointer;">' +
+            bannerSvg +
+          '</g>';
         }).join('');
 
         return (
@@ -11439,6 +11474,8 @@
           closeNeighborhoodPoc();
         } else if (action === 'poc-select-area') {
           selectNeighborhoodPocArea(target.getAttribute('data-area-id'));
+        } else if (action === 'open-neighborhood-poc-area') {
+          openNeighborhoodPocArea(target.getAttribute('data-area-id'));
         } else if (action === 'open-map-house') {
           const mapHouseId = target.getAttribute('data-id');
           const mapHouseClient = getClientById(mapHouseId);
