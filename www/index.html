@@ -5765,6 +5765,27 @@
         render();
       }
 
+      // Read-only info card for a disposal location (gas/park/store),
+      // opened by tapping its icon on a Neighborhood POC area preview.
+      // Deliberately NOT openLocationScreen (the live, in-route shopping/
+      // disposal screen): that one is gated to world.ui === 'ROUTE' and
+      // actually drives the vehicle there via driveToward, spending real
+      // fuel/time as a side effect - wrong on every level for a map-only
+      // preview tap. This just shows CONFIG.disposal.locations' own
+      // fields, the same way Client Contract shows a client's.
+      function openPocLocationInfo(dispId) {
+        const disp = getDisposalById(dispId);
+        if (!disp) return;
+        uiState.pocLocationInfoId = dispId;
+        playSound('click');
+        render();
+      }
+
+      function closePocLocationInfo() {
+        uiState.pocLocationInfoId = null;
+        render();
+      }
+
       // Purely a display hint for now (ignores day load, per design): the two nearest ACTIVE
       // clients by existing mapPos order, using the same grid the route/travel-time already reads.
       function findNearestActiveNeighbors(lead) {
@@ -8954,6 +8975,46 @@
         );
       }
 
+      // Read-only, same card shape as Client Contract above (row helper
+      // included) - CONFIG.disposal.locations' own fields shown as-is, not
+      // the live shopping/disposal screen. See openPocLocationInfo.
+      function renderPocLocationInfoOverlayHtml() {
+        if (!uiState.pocLocationInfoId || !world) return '';
+        const disp = getDisposalById(uiState.pocLocationInfoId);
+        if (!disp) return '';
+
+        const kindLabel = disp.kind === 'GAS' ? 'Gas station' : (disp.kind === 'STORE' ? 'Store' : 'Park');
+        const area = getAreaById(disp.areaId);
+        const row = function (label, value) {
+          return (
+            '<div class="location-row cart-row">' +
+              '<div class="location-row-info"><div class="location-row-label">' + escapeHtml(label) + '</div></div>' +
+              '<div class="location-row-cost">' + value + '</div>' +
+            '</div>'
+          );
+        };
+
+        return (
+          '<div class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="poc-location-title" data-backdrop-close="close-poc-location-info">' +
+            '<div class="overlay-card">' +
+              '<div class="overlay-header">' +
+                '<div class="overlay-kicker">' + escapeHtml(kindLabel) + '</div>' +
+                '<h2 id="poc-location-title" class="overlay-title">' + escapeHtml(disp.name) + '</h2>' +
+              '</div>' +
+              '<div class="overlay-body">' +
+                (disp.subtitle ? '<p class="location-row-label" style="margin:0 0 10px;">' + escapeHtml(disp.subtitle) + '</p>' : '') +
+                row('Neighborhood', area ? escapeHtml(area.name) : '&mdash;') +
+                row('Base Cost', formatDollars(disp.costBaseCents)) +
+                row('Cost per Bag', formatDollars(disp.costPerBagCents)) +
+                row('Max Bags per Visit', disp.maxBags === null ? 'No limit' : String(disp.maxBags)) +
+                row('Visit Time', Math.round(disp.timeSeconds / 60) + ' min') +
+              '</div>' +
+              '<button type="button" class="btn btn-secondary btn-block" data-action="close-poc-location-info">Close</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function describeNeighbors(before, after) {
         if (before && after) return 'Between ' + escapeHtml(before.name) + ' &amp; ' + escapeHtml(after.name);
         if (after) return 'Before ' + escapeHtml(after.name);
@@ -9112,10 +9173,16 @@
       // existing delegated click handler already reads data-action/data-id
       // off event.target.closest('[data-action]'), which works on an SVG
       // <g> exactly as it does on an HTML button, so no new event wiring is
-      // needed to make a house inside an inline SVG clickable.
-      function placeIconAtInteractive(svgMarkup, w, h, cx, cy, action, id) {
+      // needed to make a house inside an inline SVG clickable. An optional
+      // tooltip renders as an SVG <title> child - the standard way to get a
+      // native mouse-hover tooltip on inline SVG content (a plain title=""
+      // attribute is not reliably honored on SVG elements the way it is on
+      // HTML ones) - so hovering a house/POI before tapping it previews
+      // whose info it opens.
+      function placeIconAtInteractive(svgMarkup, w, h, cx, cy, action, id, tooltip) {
         return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')"' +
           ' data-action="' + escapeHtml(action) + '" data-id="' + escapeHtml(id) + '" style="cursor:pointer;">' +
+          (tooltip ? '<title>' + escapeHtml(tooltip) + '</title>' : '') +
           svgMarkup +
         '</g>';
       }
@@ -9232,6 +9299,7 @@
       function buildAreaLandscapeGroups(areaId, opts) {
         const forOverworld = !!(opts && opts.overworld);
         const interactiveHouses = !!(opts && opts.interactiveHouses);
+        const interactivePois = !!(opts && opts.interactivePois);
         const STAGE_W = 440;
         const STAGE_H = 300;
         const SCALE_X = 4.5;
@@ -9299,7 +9367,10 @@
         backbone.stops.forEach(function (s) {
           if (s.kind !== 'POI') return;
           const p = toStage(s.local);
-          props.push({ y: p.y - 30, html: placeIconAt(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30) });
+          const poiHtml = interactivePois
+            ? placeIconAtInteractive(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30, 'open-poc-location-info', s.ref.id, s.ref.name + (s.ref.subtitle ? ' — ' + s.ref.subtitle : ''))
+            : placeIconAt(svgLandmarkIcon(s.ref.kind), 72, 56, p.x, p.y - 30);
+          props.push({ y: p.y - 30, html: poiHtml });
         });
         // Office District's HQ building is a prop, not a backbone POI stop
         // (CONFIG.disposal.locations has no office-district entries) - it
@@ -9311,8 +9382,9 @@
         }
         houses.forEach(function (c) {
           const p = toStage(c.localPos);
+          const dogNameList = Array.isArray(c.dogNames) && c.dogNames.length > 0 ? ' (' + c.dogNames.join(', ') + ')' : '';
           const houseHtml = interactiveHouses
-            ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y, 'open-map-house', c.id)
+            ? placeIconAtInteractive(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y, 'open-map-house', c.id, c.name + dogNameList)
             : placeIconAt(svgHouseIcon(c.paletteIndex, false), 60, 48, p.x, p.y);
           props.push({ y: p.y, html: houseHtml });
         });
@@ -9487,9 +9559,13 @@
           const openAttrs = interactiveAreas
             ? ' data-action="open-neighborhood-poc-area" data-area-id="' + escapeHtml(id) + '" style="cursor:pointer;" aria-label="View ' + escapeHtml(areaName) + ' up close"'
             : '';
+          // A house/POI inside has its own nested <title>, which a browser
+          // honors over this one when the pointer is directly on it - same
+          // nearest-wins precedence the click delegation already has.
+          const areaTooltip = interactiveAreas ? '<title>View ' + escapeHtml(areaName) + ' up close</title>' : '';
           return (
             '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')"' + openAttrs + '>' +
-              g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
+              areaTooltip + g.groundHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
             '</g>'
           );
         }).join('');
@@ -9512,6 +9588,7 @@
           // nameplate or the area group below.
           return '<g transform="translate(' + (s.x - bannerW / 2).toFixed(1) + ',' + (bannerCy - bannerH / 2).toFixed(1) + ')"' +
             ' data-action="open-neighborhood-poc-area" data-area-id="' + escapeHtml(id) + '" style="cursor:pointer;">' +
+            '<title>View ' + escapeHtml(g.areaName) + ' up close</title>' +
             bannerSvg +
           '</g>';
         }).join('');
@@ -9550,7 +9627,7 @@
           noteHtml = 'Experimental: all five authored neighborhoods, scaled and placed in their real cardinal positions around the office, connected by the roads they already use to reach it.';
           distanceListHtml = '';
         } else {
-          const g = buildAreaLandscapeGroups(areaId);
+          const g = buildAreaLandscapeGroups(areaId, { interactiveHouses: true, interactivePois: true });
           stageHtml = renderSingleAreaStageSvg(g);
           noteHtml = 'Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.' +
             (g.comp.tempHouses ? ' Houses shown here are temporary placeholders, not saved clients.' : '');
@@ -11208,6 +11285,7 @@
         html += renderInventoryOverlayHtml();
         html += renderClientContractOverlayHtml();
         html += renderLeadDetailOverlayHtml();
+        html += renderPocLocationInfoOverlayHtml();
 
         root.innerHTML = html;
         if (world.ui === 'YARD') {
@@ -11359,6 +11437,10 @@
           closeLeadDetail();
           return;
         }
+        if (event.target.dataset && event.target.dataset.backdropClose === 'close-poc-location-info') {
+          closePocLocationInfo();
+          return;
+        }
 
         const target = event.target.closest('[data-action]');
         if (!target || target.disabled) {
@@ -11476,6 +11558,10 @@
           selectNeighborhoodPocArea(target.getAttribute('data-area-id'));
         } else if (action === 'open-neighborhood-poc-area') {
           openNeighborhoodPocArea(target.getAttribute('data-area-id'));
+        } else if (action === 'open-poc-location-info') {
+          openPocLocationInfo(target.getAttribute('data-id'));
+        } else if (action === 'close-poc-location-info') {
+          closePocLocationInfo();
         } else if (action === 'open-map-house') {
           const mapHouseId = target.getAttribute('data-id');
           const mapHouseClient = getClientById(mapHouseId);
@@ -11601,6 +11687,9 @@
         } else if (event.key === 'Escape' && uiState.locationScreenId) {
           event.preventDefault();
           closeLocationScreen();
+        } else if (event.key === 'Escape' && uiState.pocLocationInfoId) {
+          event.preventDefault();
+          closePocLocationInfo();
         } else if ((event.key === 'm' || event.key === 'M') && tag !== 'input' && tag !== 'textarea') {
           ensureAudioContext();
           toggleSoundMuted();
