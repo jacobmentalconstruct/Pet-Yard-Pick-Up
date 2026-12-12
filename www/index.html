@@ -9447,12 +9447,20 @@
         // A small nameplate (the same ribbon-banner SVG the single-area
         // preview already uses, just scaled down) instead of plain text -
         // plain text sat right against the ground blob's own fill/scenery
-        // and was easy to lose at a glance.
+        // and was easy to lose at a glance. svgAreaBannerIcon's own native
+        // size is 180x40; placeIconAt only translates (it doesn't resize
+        // the markup it's given), so the w/h passed to it here MUST match
+        // the scale passed to svgAreaBannerIcon, or the centering math
+        // below is computed for one size while a different size actually
+        // renders.
+        const BANNER_SCALE = 0.6;
+        const bannerW = 180 * BANNER_SCALE;
+        const bannerH = 40 * BANNER_SCALE;
         const labelsHtml = areaIds.map(function (id) {
           const g = groupsById[id];
           const s = slots[id];
-          const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + 18;
-          return placeIconAt(svgAreaBannerIcon(g.areaName), 108, 24, s.x, bannerCy);
+          const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + bannerH / 2 + 6;
+          return placeIconAt(svgAreaBannerIcon(g.areaName, BANNER_SCALE), bannerW, bannerH, s.x, bannerCy);
         }).join('');
 
         return (
@@ -10247,10 +10255,11 @@
         );
       }
 
-      function svgAreaBannerIcon(text) {
+      function svgAreaBannerIcon(text, scale) {
         const label = (text || '').toUpperCase();
+        const s = scale || 1;
         return (
-          '<svg width="180" height="40" viewBox="0 0 180 40" fill="none" aria-hidden="true">' +
+          '<svg width="' + (180 * s) + '" height="' + (40 * s) + '" viewBox="0 0 180 40" fill="none" aria-hidden="true">' +
             '<ellipse cx="90" cy="35" rx="68" ry="3.5" fill="rgba(42,54,38,0.14)"/>' +
             '<polygon points="4,10 28,10 28,34 4,34 12,22" fill="#c7b88f" stroke="#3a2817" stroke-width="2" stroke-linejoin="round"/>' +
             '<polygon points="176,10 152,10 152,34 176,34 168,22" fill="#c7b88f" stroke="#3a2817" stroke-width="2" stroke-linejoin="round"/>' +
