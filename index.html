@@ -9458,7 +9458,12 @@
         return (
           '<svg class="neighborhood-poc-svg neighborhood-overworld-svg" viewBox="0 0 ' + OW_SIZE + ' ' + OW_SIZE + '" fill="none" aria-label="Combined overworld">' +
             '<rect width="' + OW_SIZE + '" height="' + OW_SIZE + '" rx="12" fill="#dce6c6"/>' +
-            backdropHtml + roadsHtml + areasHtml + labelsHtml +
+            // Areas draw before the connector roads, not after: each area's
+            // opaque ground blob would otherwise paint over the connector's
+            // own endpoint, hiding the exact spot it's meant to meet the
+            // area's entry - drawing the roads last keeps that junction
+            // visible.
+            backdropHtml + areasHtml + roadsHtml + labelsHtml +
           '</svg>'
         );
       }
