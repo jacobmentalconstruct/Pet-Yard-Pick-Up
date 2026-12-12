@@ -9647,7 +9647,19 @@
         // the overworld's "tap this neighborhood" action needs something
         // filled under the empty space between roads/houses, or taps there
         // would fall through to nothing.
-        const groundHitboxHtml = '<path d="M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z" fill="transparent" pointer-events="all"/>';
+        const groundFootprintPath = 'M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z';
+        const groundHitboxHtml = '<path d="' + groundFootprintPath + '" fill="transparent" pointer-events="all"/>';
+        // A low-opacity wash in this neighborhood's own predominant service
+        // weekday color (same footprint, purely a tint - not a click
+        // target), so a neighborhood's "which day do I mostly clean here"
+        // reads at a glance, and a house whose own dot matches the wash
+        // blends in while an out-of-the-way day's house visibly stands out
+        // against it. Mixed/neutral areas get no wash at all.
+        const washPredominant = getAreaPredominantWeekday(areaId);
+        const washColor = washPredominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(washPredominant.day);
+        const groundWashHtml = washColor
+          ? '<path d="' + groundFootprintPath + '" fill="' + washColor + '" fill-opacity="0.22" pointer-events="none"/>'
+          : '';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
         const backboneD = 'M ' + backboneStage.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L ');
@@ -9712,11 +9724,21 @@
           const weekdayMarkerHtml = weekdayColor
             ? '<circle cx="' + (p.x + 20).toFixed(1) + '" cy="' + (p.y - 16).toFixed(1) + '" r="5" fill="' + weekdayColor + '" stroke="#2c352c" stroke-width="1" pointer-events="none"/>'
             : '';
-          const houseHtmlInner = houseIconHtml + weekdayMarkerHtml;
+          // A slow-pulsing halo in the same weekday color draws the eye to
+          // a highlighted house (not just a static dot) - drawn behind the
+          // icon, so it never covers the tap target or the dot.
+          const isHighlighted = !!(highlightClientIds && highlightClientIds.has(c.id));
+          const haloHtml = isHighlighted && weekdayColor
+            ? '<circle cx="' + p.x.toFixed(1) + '" cy="' + (p.y - 2).toFixed(1) + '" r="30" fill="' + weekdayColor + '" pointer-events="none">' +
+                '<animate attributeName="opacity" values="0.1;0.4;0.1" dur="2.4s" repeatCount="indefinite"/>' +
+                '<animate attributeName="r" values="26;34;26" dur="2.4s" repeatCount="indefinite"/>' +
+              '</circle>'
+            : '';
+          const houseHtmlInner = haloHtml + houseIconHtml + weekdayMarkerHtml;
           // A weekday filter dims every house not in the highlighted set,
           // isolating that day's houses without hiding the rest of the
           // neighborhood's context.
-          const houseHtml = highlightClientIds && !highlightClientIds.has(c.id)
+          const houseHtml = highlightClientIds && !isHighlighted
             ? '<g opacity="0.28">' + houseHtmlInner + '</g>'
             : houseHtmlInner;
           props.push({ y: p.y, html: houseHtml });
@@ -9749,7 +9771,7 @@
           stageW: STAGE_W, stageH: STAGE_H, cx: CX, cy: CY,
           comp: comp, areaName: areaName, areaId: areaId,
           entryStage: toStage(comp.entry), waypointStages: waypointStages,
-          groundHitboxHtml: groundHitboxHtml, roadHtml: roadHtml, spursHtml: spursHtml,
+          groundHitboxHtml: groundHitboxHtml, groundWashHtml: groundWashHtml, roadHtml: roadHtml, spursHtml: spursHtml,
           nodeDotsHtml: nodeDotsHtml, propsHtml: propsHtml,
           houses: houses, attachments: attachments
         };
@@ -9767,6 +9789,7 @@
         const bannerHtml = placeIconAt(svgAreaBannerIcon(g.areaName, 1, bannerAccent), 180, 40, g.cx, 22);
         return (
           '<svg class="neighborhood-poc-svg" viewBox="0 0 ' + g.stageW + ' ' + g.stageH + '" fill="none" aria-label="' + escapeHtml(g.areaName) + ' neighborhood">' +
+            '<g id="poc-ground-wash">' + g.groundWashHtml + '</g>' +
             '<g id="poc-road">' + g.roadHtml + '</g>' +
             '<g id="poc-spurs">' + g.spursHtml + '</g>' +
             '<g id="poc-nodes">' + g.nodeDotsHtml + '</g>' +
@@ -9832,25 +9855,6 @@
         const bannerW = 180 * BANNER_SCALE;
         const bannerH = 40 * BANNER_SCALE;
 
-        // One continuous landmass under every neighborhood, so the gaps
-        // between them read as fields the roads cross, not empty space
-        // between separate cards. Sized from the actual rendered content's
-        // bounds (each area's own half-footprint, the office-to-area
-        // RADIUS, and the nameplate hanging below the south area) plus a
-        // margin - a fixed inset here previously clipped the Oakridge Ave
-        // nameplate and the east/west areas' edge scenery, since it wasn't
-        // computed from what's actually drawn.
-        const halfAreaW = groupsById['area-office'].stageW * AREA_SCALE / 2;
-        const halfAreaH = groupsById['area-office'].stageH * AREA_SCALE / 2;
-        const backdropMargin = 24;
-        const backdropLeft = CENTER.x - RADIUS - halfAreaW - backdropMargin;
-        const backdropTop = CENTER.y - RADIUS - halfAreaH - backdropMargin;
-        const backdropRight = CENTER.x + RADIUS + halfAreaW + backdropMargin;
-        const backdropBottom = CENTER.y + RADIUS + halfAreaH + bannerH + 6 + backdropMargin;
-        const backdropHtml = '<rect x="' + backdropLeft.toFixed(1) + '" y="' + backdropTop.toFixed(1) +
-          '" width="' + (backdropRight - backdropLeft).toFixed(1) + '" height="' + (backdropBottom - backdropTop).toFixed(1) +
-          '" rx="110" fill="#cddfb0"/>';
-
         // Connecting roads run from the Office District's actual crossroads
         // arm to each neighborhood's actual entry point (not slot centers),
         // in the same 4-layer style buildAreaLandscapeGroups draws every
@@ -9904,7 +9908,7 @@
           const groundHitbox = interactiveAreas ? g.groundHitboxHtml : '';
           return (
             '<g transform="translate(' + tx + ',' + ty + ') scale(' + AREA_SCALE + ')"' + openAttrs + '>' +
-              areaTooltip + groundHitbox + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
+              areaTooltip + groundHitbox + g.groundWashHtml + g.roadHtml + g.spursHtml + g.nodeDotsHtml + g.propsHtml +
             '</g>'
           );
         }).join('');
@@ -9936,13 +9940,16 @@
 
         return (
           '<svg class="neighborhood-poc-svg neighborhood-overworld-svg" viewBox="0 0 ' + OW_SIZE + ' ' + OW_SIZE + '" fill="none" aria-label="Combined overworld">' +
-            '<rect width="' + OW_SIZE + '" height="' + OW_SIZE + '" rx="12" fill="#dce6c6"/>' +
-            // Areas draw before the connector roads, not after: each area's
-            // opaque ground blob would otherwise paint over the connector's
-            // own endpoint, hiding the exact spot it's meant to meet the
-            // area's entry - drawing the roads last keeps that junction
-            // visible.
-            backdropHtml + areasHtml + roadsHtml + labelsHtml +
+            // One flat field color for the whole canvas - matches the
+            // container's own --map-turf exactly (var(), not a duplicated
+            // hex) so there's no seam between the panel and the SVG, and no
+            // second "landmass" rect layered on top in a slightly different
+            // green. Areas draw before the connector roads, not after: each
+            // area's own ground wash would otherwise paint over the
+            // connector's endpoint, hiding the exact spot it meets the
+            // area's entry.
+            '<rect width="' + OW_SIZE + '" height="' + OW_SIZE + '" rx="12" fill="var(--map-turf)"/>' +
+            areasHtml + roadsHtml + labelsHtml +
           '</svg>'
         );
       }
