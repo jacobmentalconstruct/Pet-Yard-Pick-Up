@@ -795,6 +795,24 @@
       line-height: 1.5;
     }
 
+    .poc-area-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .poc-area-tab {
+      flex: 1;
+      font-size: 12px;
+      padding: 6px 4px;
+    }
+
+    .poc-area-tab-active {
+      background: var(--accent, #9fe08b);
+      color: #1b2418;
+      cursor: default;
+    }
+
     /* =========================================
        CLIENT MANAGER — RETRO COMPUTER WINDOW
        ========================================= */
@@ -5506,8 +5524,14 @@
       // the Map screen; not yet part of normal play.
       function openNeighborhoodPoc() {
         if (world.location !== 'OFFICE' || world.ui === 'DAILY_RECEIPT') return;
+        if (!uiState.pocAreaId) uiState.pocAreaId = 'area-maple';
         world.ui = 'NEIGHBORHOOD_POC';
         saveCheckpoint();
+        render();
+      }
+
+      function selectNeighborhoodPocArea(areaId) {
+        uiState.pocAreaId = areaId;
         render();
       }
 
@@ -8866,7 +8890,7 @@
                 nodesHtml +
               '</div>' +
               '<div class="empty-note">Each area connects back to the office through a single road. Tap a house for details.</div>' +
-              '<button type="button" class="btn btn-secondary btn-block neighborhood-poc-btn" data-action="open-neighborhood-poc">Preview: Maple Lane landscape (experimental)</button>' +
+              '<button type="button" class="btn btn-secondary btn-block neighborhood-poc-btn" data-action="open-neighborhood-poc">Preview: neighborhood landscapes (experimental)</button>' +
             '</div>' +
 
             '<footer class="office-footer">' +
@@ -8950,8 +8974,19 @@
         return '<g transform="translate(' + (cx - w / 2).toFixed(1) + ',' + (cy - h / 2).toFixed(1) + ')">' + svgMarkup + '</g>';
       }
 
+      // Hand-picked office-exit point per area, clear of that area's POIs
+      // and houses - same spirit as CONFIG.areas' own x/y. All three areas
+      // share the same local layout (POIs at +-25,-20; houses at +-15,15),
+      // so one entry point works for all of them today; listed per-area
+      // so any one of them can be tuned independently later.
+      const NEIGHBORHOOD_POC_ENTRY = {
+        'area-maple': { x: 40, y: 0 },
+        'area-cedar': { x: 40, y: 0 },
+        'area-oakridge': { x: 40, y: 0 }
+      };
+
       function renderNeighborhoodPocHtml() {
-        const areaId = 'area-maple';
+        const areaId = uiState.pocAreaId || 'area-maple';
         const area = getAreaById(areaId);
         const STAGE_W = 440;
         const STAGE_H = 300;
@@ -8959,9 +8994,7 @@
         const SCALE_Y = 3.4375;
         const CX = STAGE_W / 2;
         const CY = STAGE_H / 2;
-        // Where this area's road meets the office-bound road - hand-picked
-        // clear of existing POIs/houses, same spirit as CONFIG.areas' x/y.
-        const entryLocal = { x: 40, y: 0 };
+        const entryLocal = NEIGHBORHOOD_POC_ENTRY[areaId] || { x: 40, y: 0 };
 
         function toStage(p) {
           return { x: CX + p.x * SCALE_X, y: CY + p.y * SCALE_Y };
@@ -9067,6 +9100,14 @@
             '</header>' +
 
             '<div class="office-body">' +
+              '<div class="poc-area-tabs">' +
+                CONFIG.areas.list.map(function (a) {
+                  const isActive = a.id === areaId;
+                  return '<button type="button" class="btn btn-secondary poc-area-tab' + (isActive ? ' poc-area-tab-active' : '') +
+                    '" data-action="poc-select-area" data-area-id="' + a.id + '"' + (isActive ? ' disabled' : '') + '>' +
+                    escapeHtml(a.name) + '</button>';
+                }).join('') +
+              '</div>' +
               '<div class="neighborhood-poc-wrap">' + svgHtml + '</div>' +
               '<div class="empty-note">Experimental: real client &amp; POI positions, a persistent backbone road through this area\'s POIs, and per-house driveways. Not yet wired to gas or time.</div>' +
               (distanceRowsHtml ? '<ul class="poc-distance-list">' + distanceRowsHtml + '</ul>' : '') +
@@ -10960,6 +11001,8 @@
           openNeighborhoodPoc();
         } else if (action === 'close-neighborhood-poc') {
           closeNeighborhoodPoc();
+        } else if (action === 'poc-select-area') {
+          selectNeighborhoodPocArea(target.getAttribute('data-area-id'));
         } else if (action === 'open-map-house') {
           const mapHouseId = target.getAttribute('data-id');
           const mapHouseClient = getClientById(mapHouseId);
