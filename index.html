@@ -3234,12 +3234,14 @@
           list: [
             { id: 'area-maple', name: 'Maple Lane', x: -5, y: -4 },
             { id: 'area-cedar', name: 'Cedar Court', x: 5, y: -4 },
-            { id: 'area-oakridge', name: 'Oakridge Ave', x: 0, y: 5 }
+            { id: 'area-oakridge', name: 'Oakridge Ave', x: 0, y: 5 },
+            { id: 'area-birch', name: 'Birch Bend', x: -5.5, y: 1.5 }
           ],
           connectors: [
             { from: 'OFFICE', to: 'area-maple' },
             { from: 'OFFICE', to: 'area-cedar' },
-            { from: 'OFFICE', to: 'area-oakridge' }
+            { from: 'OFFICE', to: 'area-oakridge' },
+            { from: 'OFFICE', to: 'area-birch' }
           ],
           // How many gas-economy "blocks" the road from an area out to the
           // office covers - same for every area for now, no reason yet to
@@ -3353,6 +3355,32 @@
               localPos: { x: 25, y: -20 },
               kind: 'PARK',
               note: 'Tossed the bags in the park trash can before anyone noticed.'
+            },
+            {
+              id: 'disp-gas-birch',
+              name: 'Pitstop Gas & Go',
+              subtitle: 'Fuel up and toss your bags',
+              costBaseCents: 150,
+              costPerBagCents: 40,
+              timeSeconds: 8 * 60,
+              maxBags: null,
+              areaId: 'area-birch',
+              localPos: { x: -25, y: -20 },
+              kind: 'GAS',
+              note: 'Tossed the bags in the dumpster out back and topped off the tank.'
+            },
+            {
+              id: 'disp-park-birch',
+              name: 'Birch Bend Park',
+              subtitle: 'Toss your bags, water fountain, bathroom',
+              costBaseCents: 0,
+              costPerBagCents: 0,
+              timeSeconds: 6 * 60,
+              maxBags: 4,
+              areaId: 'area-birch',
+              localPos: { x: 25, y: -20 },
+              kind: 'PARK',
+              note: 'Tossed the bags in the park trash can before the ranger strolled past.'
             }
           ]
         },
@@ -5208,6 +5236,46 @@
             areaId: 'area-oakridge',
             localPos: { x: 15, y: 15 },
             paletteIndex: 4
+          },
+          {
+            id: 'c-7',
+            name: 'Priya Natarajan',
+            dogs: 1,
+            dogNames: ['Simba'],
+            yardSize: 'Medium',
+            difficulty: 'Easy',
+            rateCents: rollClientRateCents(1, 'Medium', 'Easy'),
+            satisfaction: CONFIG.feedback.startingSatisfaction,
+            status: 'ACTIVE',
+            disposalPref: 'ONSITE',
+            birthdayDay: 12,
+            lastWasteDay: 0,
+            usedWasteTiles: [],
+            serviceDay: 5,
+            mapPos: { x: 0, y: 3 },
+            areaId: 'area-birch',
+            localPos: { x: -15, y: 15 },
+            paletteIndex: 0
+          },
+          {
+            id: 'c-8',
+            name: 'Oliver Grant',
+            dogs: 2,
+            dogNames: ['Scout', 'Biscuit'],
+            yardSize: 'Small-Medium',
+            difficulty: 'Medium',
+            rateCents: rollClientRateCents(2, 'Small-Medium', 'Medium'),
+            satisfaction: CONFIG.feedback.startingSatisfaction,
+            status: 'LEAD',
+            disposalPref: 'HAUL_AWAY',
+            birthdayDay: 14,
+            lastWasteDay: 0,
+            usedWasteTiles: [],
+            serviceDay: null,
+            mapPos: { x: 1, y: 3 },
+            areaId: 'area-birch',
+            localPos: { x: 15, y: 15 },
+            paletteIndex: 1
           }
         ];
 
@@ -8982,7 +9050,8 @@
       const NEIGHBORHOOD_POC_ENTRY = {
         'area-maple': { x: 40, y: 0 },
         'area-cedar': { x: 40, y: 0 },
-        'area-oakridge': { x: 40, y: 0 }
+        'area-oakridge': { x: 40, y: 0 },
+        'area-birch': { x: 40, y: 0 }
       };
 
       function renderNeighborhoodPocHtml() {
