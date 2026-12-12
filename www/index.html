@@ -9649,16 +9649,19 @@
         // would fall through to nothing.
         const groundFootprintPath = 'M 42,58 C 120,24 310,20 392,56 C 434,108 430,224 388,266 C 312,292 110,290 48,258 C 14,204 12,110 42,58 Z';
         const groundHitboxHtml = '<path d="' + groundFootprintPath + '" fill="transparent" pointer-events="all"/>';
-        // A low-opacity wash in this neighborhood's own predominant service
-        // weekday color (same footprint, purely a tint - not a click
-        // target), so a neighborhood's "which day do I mostly clean here"
-        // reads at a glance, and a house whose own dot matches the wash
-        // blends in while an out-of-the-way day's house visibly stands out
-        // against it. Mixed/neutral areas get no wash at all.
+        // A wash in this neighborhood's own predominant service weekday
+        // color (same footprint, purely a tint - not a click target), so a
+        // neighborhood's "which day do I mostly clean here" reads at a
+        // glance, and a house whose own dot matches the wash blends in
+        // while an out-of-the-way day's house visibly stands out against
+        // it. Mixed/neutral areas get no wash at all. A same-color stroke
+        // (rather than a wider path) nudges the visible footprint out a
+        // hair beyond the invisible hitbox underneath, without the two
+        // ever drifting out of alignment.
         const washPredominant = getAreaPredominantWeekday(areaId);
         const washColor = washPredominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(washPredominant.day);
         const groundWashHtml = washColor
-          ? '<path d="' + groundFootprintPath + '" fill="' + washColor + '" fill-opacity="0.22" pointer-events="none"/>'
+          ? '<path d="' + groundFootprintPath + '" fill="' + washColor + '" fill-opacity="0.85" stroke="' + washColor + '" stroke-opacity="0.85" stroke-width="16" pointer-events="none"/>'
           : '';
 
         const backboneStage = backbone.stops.map(function (s) { return toStage(s.local); });
@@ -9918,11 +9921,15 @@
         // plain text sat right against the ground blob's own fill/scenery
         // and was easy to lose at a glance. BANNER_SCALE/bannerW/bannerH
         // are computed above, alongside the backdrop sizing that also
-        // depends on them.
+        // depends on them. Its vertical center sits exactly on the bottom
+        // edge of the area's own stage box (which the ground wash's
+        // footprint fills almost edge-to-edge) rather than hanging below
+        // it with a gap, so all five banners line up on one shared seam
+        // and read as one group instead of five separately-anchored tags.
         const labelsHtml = areaIds.map(function (id) {
           const g = groupsById[id];
           const s = slots[id];
-          const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2 + bannerH / 2 + 6;
+          const bannerCy = s.y + (g.stageH * AREA_SCALE) / 2;
           const predominant = getAreaPredominantWeekday(id);
           const bannerAccent = predominant.mixed ? WEEKDAY_MIXED_COLOR : getWeekdayColor(predominant.day);
           const bannerSvg = svgAreaBannerIcon(g.areaName, BANNER_SCALE, bannerAccent);
