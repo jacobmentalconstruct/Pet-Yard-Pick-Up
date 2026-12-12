@@ -3232,10 +3232,15 @@
         // no separate pathfinding needed.
         areas: {
           list: [
-            { id: 'area-maple', name: 'Maple Lane', x: -5, y: -4 },
-            { id: 'area-cedar', name: 'Cedar Court', x: 5, y: -4 },
+            // x/y roughly match cardinal direction - Maple Lane north, Cedar
+            // Court east, Oakridge Ave south, Birch Bend west - per the
+            // planner's "central office + four directions" composition
+            // (neighborhood_map_patterns.md), purely for this schematic's
+            // layout; no other system reads these two numbers.
+            { id: 'area-maple', name: 'Maple Lane', x: 0, y: -4 },
+            { id: 'area-cedar', name: 'Cedar Court', x: 5.5, y: 0 },
             { id: 'area-oakridge', name: 'Oakridge Ave', x: 0, y: 5 },
-            { id: 'area-birch', name: 'Birch Bend', x: -5.5, y: 1.5 }
+            { id: 'area-birch', name: 'Birch Bend', x: -5.5, y: 0 }
           ],
           connectors: [
             { from: 'OFFICE', to: 'area-maple' },
